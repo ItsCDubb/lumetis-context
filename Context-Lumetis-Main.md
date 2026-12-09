@@ -4,39 +4,47 @@
 
 ## Current State
 
-**Last updated:** 
-**Active workstream:** 
-**Status:** (On track / Blocked / Paused)
+**Last updated:** 2026-12-09  
+**Active workstream:** Lumetis website positioning and Insights publishing  
+**Status:** Ready for repository inspection; no website changes started.
 
 ### Where we stand
 
-- **Just completed:** 
-- **Now working on:** 
+- **Just completed:** Reviewed the full client-acquisition diagnosis and the discussion through the agreed next steps. The historical record is preserved below.
+- **Now working on:** Translating the diagnosis into clear website messaging, then inspecting the existing `lumetis-main` repository before making changes.
 
 ### Decisions locked in
 
-- 
-- 
+- Work on `ItsCDubb/lumetis-main` using the `development` branch. Leave `main` untouched.
+- Preserve the existing website design and working infrastructure; inspect before changing or rebuilding anything.
+- Position Lumetis around understanding business operations, identifying systems/process/technology friction, and improving outcomes. AI and implementation technologies are capabilities, not the whole offer.
+- Prefer FOSS, existing tools, and free options. Spend only when a paid service solves a justified problem.
+- Do not depend on Systenica for the immediate publishing workflow; it is not ready for operational use.
 
 ### Decision NOT taken (so future sessions don't relitigate)
 
-- 
+- Whether the proposed **$300 diagnostic** price should be displayed publicly. The proposed deliverable is a written assessment of findings, 2–3 implementation options, and realistic time/cost estimates; implementation remains optional. The price and offer still need final confirmation.
+- The final CMS and scheduling implementation. Decap CMS was discussed as a possible editorial interface, not as website hosting; it does not provide native timed publishing. Netlify-hosted publishing with separate scheduling automation remains a proposal, not an implemented or finalized architecture.
+- Final website copy, page structure, and Ideal Client Profile criteria.
 
 ### Open questions / blockers
 
-- [ ] 
-- [ ] 
+- [ ] Inspect the current `development` branch and live site to establish the actual application structure, routes, content model, and deployment workflow.
+- [ ] Finalize the diagnostic offer and decide whether its price is public.
+- [ ] Determine whether Decap is compatible with the existing site and choose the simplest reliable scheduler (if needed).
 
 ### Next steps
 
-1. 
-2. 
-3. 
+1. Inspect `lumetis-main` on `development`; do not modify `main`.
+2. Review the current website and map existing pages/components against the agreed positioning.
+3. Finalize messaging and the diagnostic engagement before implementing website changes.
+4. Separately evaluate the Insights publishing workflow using the existing Netlify/GitHub setup.
 
 ### Pointers
 
-- **Topic detail:** the section/file/commit where it lives.
-- **Topic detail:** 
+- **Full historical discussion:** `Conversation Context` below; includes the original acquisition diagnosis, offer discussion, website recommendations, and publishing requirements.
+- **Website repository:** `ItsCDubb/lumetis-main` — work on `development`, leave `main` untouched.
+- **Publishing requirements:** Write when available (typically Sunday), schedule for the 1st or 15th, publish automatically, avoid a recurring CMS subscription, and retain ownership of Markdown content.
 
 <!-- ================= END CURRENT STATE ================= -->
 
