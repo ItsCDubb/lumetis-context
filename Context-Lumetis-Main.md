@@ -10972,3 +10972,338 @@ The most useful next check is the actual response headers from the successful `/
 Tell me whether it's present and its value. That will help determine whether the browser is deliberately severing the popup relationship or whether Netlify's callback handling is responsible.
 
 No configuration changes needed yet.
+
+## Me:
+
+Good afternoon! Please read `Context-Lumetis-Main.md` in the `lumetis-context` repo so that you can get caught up on what we did yesterday. But I shut down my computer, so nothing on my end is up, and I haven't done anything since, just updated the file, but all the work that we did yesterday is the yesterday work & I haven't done anything today so far
+
+## ChatGPT:
+
+Good afternoon, Chris! 😊 Welcome back.
+
+I've located and read `Context-Lumetis-Main.md` in `ItsCDubb/lumetis-context` on the `main` branch.
+
+I also understand the distinction you're making: **yesterday's work is yesterday's work. Today is a fresh session, and we haven't started anything.**
+
+Your computer being shut down means we're starting with no assumptions about running services, terminals, containers, or browser sessions.
+
+### **Where we left off**
+
+The active project is the Lumetis website, specifically:
+
+- Repository: `ItsCDubb/lumetis-main`
+- Working branch: `development`
+- Production branch: `main` — leave untouched.
+- Context repository: `ItsCDubb/lumetis-context`
+
+### **What we accomplished yesterday**
+
+We were working on the website's Insights publishing infrastructure, specifically getting Decap CMS authentication working with GitHub through Netlify.
+
+Here's where the investigation stands:
+
+1. Decap CMS loads successfully locally.
+2. GitHub authentication succeeds.
+3. Netlify's callback reaches the **Authorized** screen.
+4. The callback popup isn't successfully returning authentication to Decap.
+5. We tested `localhost` versus `127.0.0.1`.
+6. We investigated IPv4/IPv6 behavior and restored the original system configuration.
+7. We established that `window.opener === null` in the callback popup.
+8. We haven't established whether Cross-Origin-Opener-Policy is responsible.
+
+**The last outstanding diagnostic:** Inspect the actual `/auth/done` response headers in the browser's Network tab, particularly `cross-origin-opener-policy`.
+
+We haven't resolved authentication yet.
+
+### **What we're doing today**
+
+The current state document hasn't been fully updated to reflect yesterday's troubleshooting, so I won't treat its December 9 status as the latest technical state.
+
+Here's my understanding of today's starting conditions:
+
+| Item                     | Status                 |
+| ------------------------ | ---------------------- |
+| Computer                 | Shut down              |
+| Local development server | Not running            |
+| Podman containers        | Not running            |
+| Browser sessions         | Closed                 |
+| GitHub repository        | Remote state preserved |
+| Work completed yesterday | Preserved in context   |
+| Work completed today     | None                   |
+
+One housekeeping observation: the context file contains a historical OAuth callback URL with an authorization code. I'd recommend redacting that sensitive value when we next update the document.
+
+### **How we'll proceed**
+
+I want to pick up exactly where we stopped, not start rebuilding things or introduce another publishing architecture.
+
+When you're ready to start, we'll:
+
+1. Bring the existing development environment back online.
+2. Verify the current repository and branch.
+3. Resume the Decap/Netlify authentication investigation at the outstanding diagnostic.
+4. Continue with the existing implementation if we can get it working.
+
+**No changes to the website, no configuration changes, and no unnecessary installations until we've established the current state.**
+
+I've got the thread again. We can pick up from yesterday without making you retrace everything. 👍
+
+## Me:
+
+Go ahead & update Current State to yesterday's work, then let me know when that's done & we'll go from there
+
+## ChatGPT:
+
+Updated successfully
+
+I've updated `Context-Lumetis-Main.md` in `ItsCDubb/lumetis-context` and committed the changes directly to `main`.
+
+**What I updated:**
+
+- Yesterday's Decap CMS / Netlify OAuth troubleshooting.
+- Confirmed diagnostic findings, including `window.opener === null`.
+- Networking tests and restoration of `/etc/gai.conf`.
+- Outstanding authentication investigation.
+- Decisions already made and decisions still pending.
+- Next steps in the correct order.
+- Explicit session boundary: December 10 work completed; December 11 work not started.
+
+I preserved the historical conversation rather than rewriting it.
+
+**Commit:** `66872cfa`
+
+[View updated Context-Lumetis-Main.md](https://github.com/ItsCDubb/lumetis-context/blob/main/Context-Lumetis-Main.md?utm_source=chatgpt.com)
+
+We're documented and caught up. No changes have been made to `lumetis-main`.
+
+Ready when you are. 👍
+
+## Me:
+
+Ok, now let's do 1-4 in order
+
+## ChatGPT:
+
+Absolutely. We'll work through them **in order, one at a time**, and verify each step before moving to the next. No skipping ahead or changing things without evidence.
+
+**Step 1 — Start the local environment**
+
+Power on your computer and log in. Once you're at your Debian desktop, let me know.
+
+We'll then verify the existing repository state and branch before starting anything else.
+
+## Me:
+
+Remember I'm no longer using Debian, I'm using Fedora 45 Kinoite, but I'm logged in, otherwise I wouldn't be able to talk to you
+
+## ChatGPT:
+
+You're right on both counts. I carried forward the old Debian environment instead of the current one, and asking you to log in when you're already chatting with me was unnecessary.
+
+I've corrected the working assumption: **Fedora 45 Kinoite**, already booted and logged in.
+
+Let's continue with Step 1. Open your terminal and run:
+
+```
+pwd
+git -C "/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main" status --short --branch
+```
+
+That will tell us where your terminal starts and the exact state of the Lumetis repository. We'll verify before touching anything.
+
+## Me:
+
+```
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ pwd
+/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ git -C "/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main" status --short --branch
+## development...origin/development
+```
+
+## ChatGPT:
+
+Perfect. **Step 1 verified.** 👍
+
+Your terminal is already in the correct repository:
+
+`lumetis-main`
+
+Git reports:
+
+```
+## development...origin/development
+```
+
+That confirms:
+
+- You're on `development`.
+- You're tracking `origin/development`.
+- No modified, staged, or untracked files are reported.
+- Local branch is synchronized with its remote tracking reference.
+
+No changes needed.
+
+**Step 2 — Start the existing local environment.**
+
+Before starting anything, let's see what is already running. Execute:
+
+```
+podman ps -a
+```
+
+Paste the output. We'll identify the existing containers rather than recreate or reconfigure anything.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman ps -a
+CONTAINER ID IMAGE COMMAND CREATED STATUS PORTS NAMES
+7ac5d96f725d docker.io/oven/bun:latest bun run dev -- --... 20 hours ago Exited (129) 13 hours ago 0.0.0.0:5173->8080/tcp lumetis-dev
+
+## ChatGPT:
+
+Good. We found the existing development container:
+
+- **Name:** `lumetis-dev`
+- **Image:** `oven/bun:latest`
+- **Port mapping:** `5173 → 8080`
+- **Status:** Exited (129), approximately 13 hours ago.
+
+No need to recreate it. Let's start the existing container:
+
+```
+podman start lumetis-dev
+```
+
+Then verify it:
+
+```
+podman ps
+podman logs --tail 40 lumetis-dev
+```
+
+Send me both outputs. We'll confirm the development server is actually running before testing Decap CMS.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman start lumetis-dev \
+lumetis-dev \
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ ^[[200\~podman ps \
+&#x20;\
+&#x20; **VITE** v5.4.19  ready in **498** ms \
+&#x20;\
+&#x20; ➜  **Local**:   [http://localhost:**8080**/](http://localhost:8080/) \
+&#x20; ➜  **Network**: [http://192.168.1.148:**8080**/](http://192.168.1.148:8080/) \
+&#x20; ➜  press **h + enter** to show help\
+
+## ChatGPT:
+
+Excellent — the development server has started successfully. Vite reports:
+
+Vite ready
+
+- Version: 5.4.19
+- Startup: 498 ms
+- Container port: 8080
+- Host port: 5173 (from the existing Podman mapping)
+
+One small thing: your terminal output appears to have mangled the `podman ps` command, so I haven't confirmed the container's running status independently yet.
+
+Run this by itself:
+
+```
+podman ps --filter name=lumetis-dev
+```
+
+If it shows `Up`, we'll move to the CMS callback-header inspection. Remember, we'll use `http://127.0.0.1:5173/admin/` from your Fedora host, not the container's port 8080.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman ps --filter name=lumetis-dev
+CONTAINER ID IMAGE COMMAND CREATED STATUS PORTS NAMES
+7ac5d96f725d docker.io/oven/bun:latest bun run dev -- --... 20 hours ago Up 2 minutes 0.0.0.0:5173->8080/tcp lumetis-dev
+
+## ChatGPT:
+
+Step 2 complete
+
+Confirmed: `lumetis-dev` is running, and the existing port mapping is intact:
+
+`0.0.0.0:5173 → 8080`
+
+No container changes were needed.
+
+### **Step 3 — Inspect the OAuth callback headers**
+
+Now let's investigate the specific issue we identified yesterday: the Netlify OAuth callback popup reports `window.opener === null`.
+
+1. Open `http://127.0.0.1:5173/admin/` in your browser.
+2. Open Developer Tools with **F12**.
+3. Select the **Network** tab.
+4. Enable **Preserve log**.
+5. Attempt to log in through GitHub as before.
+6. In Network, look for the request to `api.netlify.com/auth/done`.
+7. Select it and open **Headers → Response Headers**.
+
+Please paste the response headers here, particularly anything named:
+
+```
+cross-origin-opener-policy
+cross-origin-embedder-policy
+location
+```
+
+Don't paste the OAuth authorization code, access tokens, or other credentials from the request URL.
+
+We'll use the actual response to determine whether COOP is involved rather than changing configuration based on a hypothesis.
+
+## Me:
+
+There's nothing with that name
+
+## ChatGPT:
+
+That's okay. It may not appear in the main browser window's Network log because the OAuth callback runs in a separate popup.
+
+Let's inspect the popup itself.
+
+1. Leave the Network tab open in your main browser window.
+2. Try the GitHub login again.
+3. When the authorization popup appears, right-click inside it and select **Inspect** (if available).
+4. In the popup's Developer Tools, select **Network**.
+5. Look for requests containing `netlify` or `auth/done`.
+
+If the popup closes too quickly, tell me. We'll use a different way to capture the response.
+
+**Don't change any configuration yet.** We're still gathering evidence.
+
+## Me:
+
+[Image](./Context-Lumetis-Main%20Images/Screenshot_20261211_132612.png)
+This is what I see
+
+## ChatGPT:
+
+Ah, I see what's happening. You're actually in the correct DevTools window — it's attached to the Netlify callback popup. That's exactly where we wanted to be.
+
+The problem is your Network panel has **two filters active**:
+
+1. The text filter contains `https://api.netlify.com/`.
+2. The **Other** request-type filter is selected.
+
+That's why the bottom says `0 / 76 requests`. The requests are there; they're just being filtered out.
+
+### **Let's fix the view**
+
+1. Click **All** in the request-type filters (beside the filter field).
+2. Click the small **X** at the right end of the text filter to clear it.
+3. Look at the request list again.
+
+What we're looking for
+
+A request named `done`, `auth/done`, or similar, with a status code such as 200 or 302.
+
+Click that request, then select **Headers** and expand **Response Headers**.
+
+Send me a screenshot of that section.
+
+One note: your screenshot includes a temporary OAuth authorization code in the window title. Avoid sharing callback URLs containing that code in future screenshots. We don't need the code itself.
