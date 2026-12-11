@@ -11281,12 +11281,12 @@ If the popup closes too quickly, tell me. We'll use a different way to capture t
 
 ## Me:
 
-[Image](Screenshot_20261211_132612.png)
+![Image](./Context-Lumetis-Main-Images/Screenshot_20261211_132612.png)
 This is what I see
 
 ## ChatGPT:
 
-[Analysis output 1](.Analysis%20output%201.png)
+![Analysis output 1](./Context-Lumetis-Main-Images/Analysis%20output%201.png)
 Ah, I see what's happening. You're actually in the correct DevTools window — it's attached to the Netlify callback popup. That's exactly where we wanted to be.
 
 The problem is your Network panel has **two filters active**:
