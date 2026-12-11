@@ -2,20 +2,21 @@
 
 ## Current State
 
-**Last updated:** 2026-12-10  
+**Last updated:** 2026-12-11  
 **Active workstream:** Lumetis website — Insights publishing infrastructure and Decap CMS authentication  
-**Status:** Authentication remains unresolved. Work stopped after diagnostics; local environment was shut down at the end of the session.
+**Status:** Local development environment was started and verified. Decap/Netlify authentication remains unresolved. Diagnostic work paused at the user's request; no configuration changes were made.
 
 ### Where we stand
 
-- **Website positioning:** The acquisition diagnosis and agreed positioning direction are documented in the historical discussion below. Lumetis should lead with understanding business operations, identifying systems/process/technology friction, and improving outcomes. AI and implementation technologies are capabilities, not the whole offer.
-- **Website repository:** Work is to take place in `ItsCDubb/lumetis-main` on `development`. Leave `main` untouched.
-- **Publishing workflow:** Decap CMS is installed and loads locally. The immediate issue is completing its GitHub authentication handoff through Netlify.
-- **Last verified CMS state:** Decap CMS 3.17.3 and Decap CMS Core 3.20.2 loaded in the local admin page.
-- **Authentication behavior:** GitHub authorization succeeded and Netlify's callback reached the **Authorized** page, but the popup did not return the result to Decap. A later attempt briefly displayed Netlify's “We couldn't reach your sign-in provider” error, then returned to the Authorized-but-stuck behavior.
-- **Important diagnostic:** In the callback popup, `window.opener === null` returned `true`. This is a concrete finding, but the cause has not been established.
-- **Networking test:** `localhost` resolved IPv4 first after a temporary `/etc/gai.conf` change, but `curl` to `localhost:5173` was reset. The temporary `/etc/gai.conf` file was removed, restoring the original host configuration. The known working local URL remains `http://127.0.0.1:5173/admin/`.
-- **No confirmed root cause:** Cross-Origin-Opener-Policy (COOP) is one hypothesis. The actual response headers from the successful `/auth/done` request have not yet been inspected.
+- **Website repository:** Work is on `ItsCDubb/lumetis-main`, branch `development`. Leave `main` untouched.
+- **Repository state (verified 2026-12-11):** The local working tree was clean and `development` tracked `origin/development` (`git status --short --branch` showed `## development...origin/development`).
+- **Local environment (verified 2026-12-11):** Existing Podman container `lumetis-dev` was started, not recreated. It uses `docker.io/oven/bun:latest`, with host port `5173` mapped to container port `8080`. Vite 5.4.19 reported ready. `podman ps --filter name=lumetis-dev` showed the container `Up`. The host admin URL is `http://127.0.0.1:5173/admin/`. Its state after this session is not guaranteed; verify before use.
+- **CMS state:** Decap CMS 3.17.3 and Decap CMS Core 3.20.2 were previously observed loading in the local admin page.
+- **Authentication failure:** The Netlify callback request to `https://api.netlify.com/auth/done` returned an HTML page titled **Authentication Error**, with the message: “We couldn't reach your sign-in provider. Try again in a few minutes.” The response body contains only HTML/CSS and no JavaScript, no `postMessage` call, and no popup-close logic. This is an error response, not a successful authorization handoff.
+- **Callback popup diagnostics (2026-12-11):** In the callback popup, `window.opener` was a Window object (`openerIsNull: false`), `crossOriginIsolated` was `false`, and the origin was `https://api.netlify.com`. This contradicts the earlier observation of `window.opener === null`; do not treat a missing opener as an established cause.
+- **Netlify callback response headers:** No `cross-origin-opener-policy`, `cross-origin-embedder-policy`, or `location` header was present. `x-frame-options: SAMEORIGIN` was present, but that controls framing, not the popup's opener relationship.
+- **Local admin document response headers:** No `cross-origin-opener-policy`, `cross-origin-embedder-policy`, or `content-security-policy` header was present.
+- **Root cause remains unknown:** Current evidence points to Netlify's authentication flow failing before a result is handed back to Decap. It does not yet identify why Netlify cannot reach the sign-in provider.
 
 ### Decisions locked in
 
@@ -24,41 +25,43 @@
 - Position Lumetis around understanding business operations, identifying systems/process/technology friction, and improving outcomes. AI and implementation technologies are capabilities, not the whole offer.
 - Prefer FOSS, existing tools, and free options. Spend only when a paid service solves a justified problem.
 - Do not depend on Systenica for the immediate publishing workflow; it is not ready for operational use.
-- Do not make further networking, OAuth-provider, CMS, or container configuration changes until the next diagnostic provides evidence for a specific change.
+- Do not make networking, OAuth-provider, CMS, or container configuration changes until evidence supports a specific change.
+- Do not repeat diagnostics already completed on 2026-12-11 unless a new test requires them.
 
 ### Decision NOT taken (so future sessions don't relitigate)
 
 - Whether the proposed **$300 diagnostic** price should be displayed publicly. The proposed deliverable is a written assessment of findings, 2–3 implementation options, and realistic time/cost estimates; implementation remains optional. The price and offer still need final confirmation.
 - The final CMS and scheduling implementation. Decap CMS is being tested as a possible editorial interface; it does not provide native timed publishing. Netlify-hosted publishing with separate scheduling automation remains a proposal, not a finalized architecture.
 - Final website copy, page structure, and Ideal Client Profile criteria.
-- The root cause and final fix for the Decap/Netlify OAuth handoff.
+- The root cause and final fix for the Decap/Netlify OAuth failure.
 
 ### Open questions / blockers
 
-- [ ] Resume the local environment and verify the actual repository state and active branch before doing more work.
-- [ ] Inspect the response headers for the successful `https://api.netlify.com/auth/done` request in the callback popup's Network tab, especially `cross-origin-opener-policy`.
-- [ ] Determine why the callback popup has `window.opener === null` and whether that is what prevents Decap receiving the authorization result.
-- [ ] Once authentication is working, verify the complete Decap-to-GitHub publishing flow.
+- [ ] Identify why Netlify reports that it cannot reach the configured sign-in provider during `/auth/done`.
+- [ ] Inspect the failing `/auth/done` request's General details: sanitized Request URL (remove authorization code, state, and tokens), Request Method, Status Code, and Referrer Policy.
+- [ ] Inspect the Network entries immediately before `/auth/done` and any redirect chain to locate the first failing request.
+- [ ] Once authentication works, verify the complete Decap-to-GitHub publishing flow.
 - [ ] Inspect the current `development` branch and live site to establish the actual application structure, routes, content model, and deployment workflow.
 - [ ] Finalize the diagnostic offer and decide whether its price is public.
 - [ ] Determine whether Decap is compatible with the existing site and choose the simplest reliable scheduler, if needed.
 
 ### Next steps
 
-1. Start the computer and local environment; do not assume any server or container is running after shutdown.
-2. Verify the `lumetis-main` repository, working tree, and branch. Do not modify `main`.
-3. Start the existing local admin environment and reproduce the OAuth behavior only as needed to inspect the actual `/auth/done` response headers.
-4. Use that evidence to identify the cause before changing configuration.
-5. After authentication is resolved, return to inspecting the website and finalizing positioning before implementing broader website changes.
+1. Resume by checking the actual local repository and container state; do not assume either is unchanged or running. Use the existing `development` branch and leave `main` untouched.
+2. Continue from the evidence already collected. Do not repeat the response-header checks or popup opener check.
+3. Inspect the failing `/auth/done` request's sanitized General details and the requests/redirects immediately preceding it. Never share authorization codes, state values, tokens, or session cookies.
+4. Use that request sequence to identify which part of the Netlify/provider flow fails. Do not change configuration until the failure point is established.
+5. After authentication is resolved, verify publishing end to end, then return to website structure, positioning, and the remaining publishing requirements.
 
 ### Session boundary
 
-The troubleshooting and tests described above were completed on **2026-12-10**. The computer was shut down afterward. No local services, containers, browser sessions, or development processes should be assumed to be running. **No work has been performed in the 2026-12-11 session yet.**
+The work recorded in this update was performed on **2026-12-11**. Step 1 (repository/branch verification) and Step 2 (starting and verifying the existing local development container) were completed. The callback response headers, local admin response headers, popup opener/isolation values, and callback HTML were inspected. The authentication issue remains unresolved. The user chose to stop for the day; no further request inspection or configuration changes were performed. Do not describe this session as December 12.
 
 ### Pointers
 
-- **Full historical discussion:** `Conversation Context` below; includes the original acquisition diagnosis, offer discussion, website recommendations, publishing requirements, and the detailed Decap/Netlify troubleshooting.
+- **Full historical discussion:** `Conversation Context` below; the historical discussion has been preserved.
 - **Website repository:** `ItsCDubb/lumetis-main` — work on `development`, leave `main` untouched.
+- **Context repository:** `ItsCDubb/lumetis-context`, branch `main`.
 - **Publishing requirements:** Write when available (typically Sunday), schedule for the 1st or 15th, publish automatically, avoid a recurring CMS subscription, and retain ownership of Markdown content.
 
 <!-- ================= END CURRENT STATE ================= -->
