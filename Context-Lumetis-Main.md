@@ -1,17 +1,21 @@
-# Lumetis Main Website
-
 <!-- ============ CURRENT STATE (rewrite at end of each session) ============ -->
 
 ## Current State
 
-**Last updated:** 2026-12-09  
-**Active workstream:** Lumetis website positioning and Insights publishing  
-**Status:** Ready for repository inspection; no website changes started.
+**Last updated:** 2026-12-10  
+**Active workstream:** Lumetis website — Insights publishing infrastructure and Decap CMS authentication  
+**Status:** Authentication remains unresolved. Work stopped after diagnostics; local environment was shut down at the end of the session.
 
 ### Where we stand
 
-- **Just completed:** Reviewed the full client-acquisition diagnosis and the discussion through the agreed next steps. The historical record is preserved below.
-- **Now working on:** Translating the diagnosis into clear website messaging, then inspecting the existing `lumetis-main` repository before making changes.
+- **Website positioning:** The acquisition diagnosis and agreed positioning direction are documented in the historical discussion below. Lumetis should lead with understanding business operations, identifying systems/process/technology friction, and improving outcomes. AI and implementation technologies are capabilities, not the whole offer.
+- **Website repository:** Work is to take place in `ItsCDubb/lumetis-main` on `development`. Leave `main` untouched.
+- **Publishing workflow:** Decap CMS is installed and loads locally. The immediate issue is completing its GitHub authentication handoff through Netlify.
+- **Last verified CMS state:** Decap CMS 3.17.3 and Decap CMS Core 3.20.2 loaded in the local admin page.
+- **Authentication behavior:** GitHub authorization succeeded and Netlify's callback reached the **Authorized** page, but the popup did not return the result to Decap. A later attempt briefly displayed Netlify's “We couldn't reach your sign-in provider” error, then returned to the Authorized-but-stuck behavior.
+- **Important diagnostic:** In the callback popup, `window.opener === null` returned `true`. This is a concrete finding, but the cause has not been established.
+- **Networking test:** `localhost` resolved IPv4 first after a temporary `/etc/gai.conf` change, but `curl` to `localhost:5173` was reset. The temporary `/etc/gai.conf` file was removed, restoring the original host configuration. The known working local URL remains `http://127.0.0.1:5173/admin/`.
+- **No confirmed root cause:** Cross-Origin-Opener-Policy (COOP) is one hypothesis. The actual response headers from the successful `/auth/done` request have not yet been inspected.
 
 ### Decisions locked in
 
@@ -20,29 +24,40 @@
 - Position Lumetis around understanding business operations, identifying systems/process/technology friction, and improving outcomes. AI and implementation technologies are capabilities, not the whole offer.
 - Prefer FOSS, existing tools, and free options. Spend only when a paid service solves a justified problem.
 - Do not depend on Systenica for the immediate publishing workflow; it is not ready for operational use.
+- Do not make further networking, OAuth-provider, CMS, or container configuration changes until the next diagnostic provides evidence for a specific change.
 
 ### Decision NOT taken (so future sessions don't relitigate)
 
 - Whether the proposed **$300 diagnostic** price should be displayed publicly. The proposed deliverable is a written assessment of findings, 2–3 implementation options, and realistic time/cost estimates; implementation remains optional. The price and offer still need final confirmation.
-- The final CMS and scheduling implementation. Decap CMS was discussed as a possible editorial interface, not as website hosting; it does not provide native timed publishing. Netlify-hosted publishing with separate scheduling automation remains a proposal, not an implemented or finalized architecture.
+- The final CMS and scheduling implementation. Decap CMS is being tested as a possible editorial interface; it does not provide native timed publishing. Netlify-hosted publishing with separate scheduling automation remains a proposal, not a finalized architecture.
 - Final website copy, page structure, and Ideal Client Profile criteria.
+- The root cause and final fix for the Decap/Netlify OAuth handoff.
 
 ### Open questions / blockers
 
+- [ ] Resume the local environment and verify the actual repository state and active branch before doing more work.
+- [ ] Inspect the response headers for the successful `https://api.netlify.com/auth/done` request in the callback popup's Network tab, especially `cross-origin-opener-policy`.
+- [ ] Determine why the callback popup has `window.opener === null` and whether that is what prevents Decap receiving the authorization result.
+- [ ] Once authentication is working, verify the complete Decap-to-GitHub publishing flow.
 - [ ] Inspect the current `development` branch and live site to establish the actual application structure, routes, content model, and deployment workflow.
 - [ ] Finalize the diagnostic offer and decide whether its price is public.
-- [ ] Determine whether Decap is compatible with the existing site and choose the simplest reliable scheduler (if needed).
+- [ ] Determine whether Decap is compatible with the existing site and choose the simplest reliable scheduler, if needed.
 
 ### Next steps
 
-1. Inspect `lumetis-main` on `development`; do not modify `maiactuallyn`.
-2. Review the current website and map existing pages/components against the agreed positioning.
-3. Finalize messaging and the diagnostic engagement before implementing website changes.
-4. Separately evaluate the Insights publishing workflow using the existing Netlify/GitHub setup.
+1. Start the computer and local environment; do not assume any server or container is running after shutdown.
+2. Verify the `lumetis-main` repository, working tree, and branch. Do not modify `main`.
+3. Start the existing local admin environment and reproduce the OAuth behavior only as needed to inspect the actual `/auth/done` response headers.
+4. Use that evidence to identify the cause before changing configuration.
+5. After authentication is resolved, return to inspecting the website and finalizing positioning before implementing broader website changes.
+
+### Session boundary
+
+The troubleshooting and tests described above were completed on **2026-12-10**. The computer was shut down afterward. No local services, containers, browser sessions, or development processes should be assumed to be running. **No work has been performed in the 2026-12-11 session yet.**
 
 ### Pointers
 
-- **Full historical discussion:** `Conversation Context` below; includes the original acquisition diagnosis, offer discussion, website recommendations, and publishing requirements.
+- **Full historical discussion:** `Conversation Context` below; includes the original acquisition diagnosis, offer discussion, website recommendations, publishing requirements, and the detailed Decap/Netlify troubleshooting.
 - **Website repository:** `ItsCDubb/lumetis-main` — work on `development`, leave `main` untouched.
 - **Publishing requirements:** Write when available (typically Sunday), schedule for the 1st or 15th, publish automatically, avoid a recurring CMS subscription, and retain ownership of Markdown content.
 
