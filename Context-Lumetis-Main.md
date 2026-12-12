@@ -12787,3 +12787,505 @@ podman exec lumetis-dev sh -c 'for p in /proc/[0-9]*; do printf "%s: " "${p##*/}
 This will show the running processes, including whether a Decap local backend is running alongside Vite.
 
 No packages need installing, and we're not changing your environment.
+
+## Me:
+
+1. Read the latest `Context-Lumetis-Main.md` version in the `lumetis-context` repo; that will get you caught up on everything. Make sure you read the entire file, not just `Current State` otherwise you'll not be up to date on the `WHY` of what we're doing
+2. chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev ps aux\
+   Error: crun: executable file \`ps\` not found in $PATH: No such file or directory: OCI runtime attempted to invoke a command that was not found\
+   chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$
+
+## ChatGPT:
+
+I've now read the **entire latest**`Context-Lumetis-Main.md`, not just Current State.
+
+I read all 12,790 lines of the file from `ItsCDubb/lumetis-context`, branch `main`. The version I retrieved has SHA `2a8db6e780341f78d8c77e1b46d682f069a7d327`.
+
+I'm caught up on the history, including why we're doing this, the decisions we've made, and the mistakes we need to avoid repeating.
+
+### **The actual objective**
+
+We're building a **whole-site CMS for Lumetis**, effectively a lightweight, Git-based WordPress alternative.
+
+The requirements are:
+
+- Every visitor-facing text element should be editable through Decap.
+- Images should be replaceable through the Media Library.
+- Pages should consist of reusable, editable sections.
+- Sections should be addable, removable, editable, and reorderable.
+- Global SEO defaults should be managed in Decap.
+- Individual pages should have their own SEO overrides.
+- Insights should move from Sanity to Decap without losing its masonry layout or article formatting.
+- Existing design and application functionality should remain intact.
+
+The order is equally important:
+
+1. Complete the CMS migration.
+2. Validate everything locally.
+3. Migrate the existing Insights content and remove Sanity once verified.
+4. Only then return to authentication and publishing.
+
+**Production**`main`**stays untouched.** No Agent Runners, no unauthorized deployments, and no unnecessary Netlify credit consumption.
+
+### **Where we are today**
+
+Development container running
+
+Your latest terminal output confirms:
+
+| Item             | Current state             |
+| ---------------- | ------------------------- |
+| Repository       | `lumetis-main`            |
+| Branch           | `development`             |
+| Working tree     | Previously verified clean |
+| Podman container | `lumetis-dev`             |
+| Container image  | `oven/bun:latest`         |
+| Vite             | Running                   |
+| Host port        | `5173`                    |
+| Container port   | `8080`                    |
+
+Use this address:
+
+`http://127.0.0.1:5173/admin/`
+
+Use `127.0.0.1`, not `localhost`, because we previously established the IPv6 connection problem.
+
+### **About the**`ps aux`**&#x20;error**
+
+Nothing is wrong with Podman.
+
+The `oven/bun` image is deliberately minimal and doesn't include the Linux `ps` utility. We don't need to install it.
+
+I also inspected the current `development` branch files directly:
+
+- `public/admin/config.yml` has `local_backend: true`.
+- `package.json` has a `cms:local` script.
+- That script runs `npx decap-server`.
+- The existing container starts `bun run dev`, which launches Vite.
+
+**Here's the important distinction:** Vite and Decap's local backend are separate processes. Restarting `lumetis-dev` brings Vite back, but doesn't automatically start the local CMS backend.
+
+The existing container also only publishes port 5173 to the host. We need to account for Decap's local backend port, normally 8081, before expecting local editing to work.
+
+### **One small check before starting it**
+
+Run this in Konsole:
+
+```
+podman exec lumetis-dev sh -lc '
+printf "Bun: "; command -v bun
+printf "Bunx: "; command -v bunx
+printf "Npx: "; command -v npx
+'
+```
+
+I want to verify which package runner is actually available inside the existing container before giving you the exact command to start the local backend.
+
+No reinstallations, no container changes, and no configuration changes yet.
+
+We're back on track. The important thing is that we're finishing the website-wide CMS migration—not getting distracted by the authentication problem before the migration is complete.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev sh -lc '
+printf "Bun: "; command -v bun
+printf "Bunx: "; command -v bunx
+printf "Npx: "; command -v npx
+'
+Bun: /usr/local/bin/bun
+Bunx: /usr/local/bin/bunx
+Npx:
+
+## ChatGPT:
+
+Good. That confirms the container has **Bun and Bunx, but not Npx**.
+
+That's not a problem. We can use Bun's package runner instead. The existing `cms:local` script calls `npx decap-server`, so we need to account for that rather than blindly running the script and expecting it to work.
+
+There's another detail worth checking: `decap-server` isn't explicitly listed in the project's dependencies.
+
+Before starting anything, run:
+
+```
+podman exec lumetis-dev bunx decap-server --help
+```
+
+This will tell us whether Bun can resolve the Decap local backend in the existing environment.
+
+If it works, we'll start it separately from Vite. If it doesn't, we'll address the missing dependency properly rather than installing something blindly.
+
+**No changes to the repository or container yet.**
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev bunx decap-server --help
+Resolving dependencies
+Resolved, downloaded and extracted [614]
+Saved lockfile
+info: Decap CMS File System Proxy Server configured with /workspace
+info: Decap CMS Proxy Server listening on port 8081 (this machine only; pass --host 0.0.0.0 to expose it)
+
+## ChatGPT:
+
+Excellent. We have confirmation that Bun can resolve and launch Decap's local backend.
+
+And we now know its default configuration:
+
+- **CMS backend:** Decap File System Proxy Server
+- **Port:** `8081`
+- **Workspace:** `/workspace`
+- **Binding:** Container-local only (`127.0.0.1`)
+
+There is one networking issue to solve before the browser can use it.
+
+Your existing Podman container only publishes port `5173` (mapped to container port `8080`). Port `8081` is not published to your host.
+
+Also, the server needs `--host 0.0.0.0` to accept connections through the container's network interface.
+
+**Don't recreate or modify the container yet.** First, run this in a second terminal on your host:
+
+```
+podman port lumetis-dev
+```
+
+That confirms the current published ports. Then we can make the smallest necessary change to expose the CMS backend without disturbing your existing Vite setup.
+
+One other observation: `bunx` resolved and downloaded the package, then saved a lockfile. We'll account for that when checking the working tree.
+
+We're close to having the local editing environment running.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman port lumetis-dev
+8080/tcp -> 0.0.0.0:5173
+
+## ChatGPT:
+
+Confirmed. The container publishes only:
+
+```
+Container 8080 → Host 5173
+```
+
+Port `8081` is not exposed, so your browser cannot reach the Decap proxy through the host.
+
+We need to expose `8081` as well. Podman doesn't let us add a published port to an existing container, so that requires recreating the container with both mappings.
+
+**Before we do that, let's preserve the current configuration.** Run:
+
+```
+podman inspect lumetis-dev > ~/lumetis-dev-inspect.json
+```
+
+Then show me the original container's creation configuration:
+
+```
+podman inspect lumetis-dev --format '{{.Config.Image}} {{.Config.Entrypoint}} {{.Config.Cmd}}'
+```
+
+I'll use that to construct the replacement command without guessing at your mounts, environment variables, or startup command. We should preserve what already works and add only the missing port.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman inspect lumetis-dev > ~/lumetis-dev-inspect.json
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman inspect lumetis-dev --format '{{.Config.Image}} {{.Config.Entrypoint}} {{.Config.Cmd}}'
+docker.io/oven/bun:latest [/usr/local/bin/docker-entrypoint.sh] [bun run dev -- --host 0.0.0.0]
+
+## ChatGPT:
+
+Good. We've confirmed the original startup command, so we can preserve it exactly:
+
+```
+bun run dev -- --host 0.0.0.0
+```
+
+The image is also confirmed as `docker.io/oven/bun:latest`.
+
+Before recreating anything, I need the remaining container configuration. In particular, I want to preserve the workspace mount, working directory, environment variables, and restart policy.
+
+Run this single command:
+
+```
+podman inspect lumetis-dev --format '
+Working directory: {{.Config.WorkingDir}}
+User: {{.Config.User}}
+Mounts: {{json .Mounts}}
+Environment: {{json .Config.Env}}
+Restart policy: {{json .HostConfig.RestartPolicy}}
+Network: {{.HostConfig.NetworkMode}}
+'
+```
+
+Paste the output.
+
+We'll use the existing configuration as the baseline and add only the missing `8081` port mapping. No changes to the application or repository are needed just to expose that port.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ bun run dev -- --host 0.0.0.0
+bash: bun: command not found
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman inspect lumetis-dev --format '
+Working directory: {{.Config.WorkingDir}}
+User: {{.Config.User}}
+Mounts: {{json .Mounts}}
+Environment: {{json .Config.Env}}
+Restart policy: {{json .HostConfig.RestartPolicy}}
+Network: {{.HostConfig.NetworkMode}}
+'
+
+Working directory: /workspace
+User:
+Mounts: [{"Type":"bind","Source":"/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main","Destination":"/workspace","Driver":"","Mode":"","Options":["rbind"],"RW":true,"Propagation":"rprivate"}]
+Environment: ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin","container=podman","BUN_RUNTIME_TRANSPILER_CACHE_PATH=0","BUN_INSTALL_BIN=/usr/local/bin","TERM=xterm","HOME=/root","HOSTNAME=7ac5d96f725d"]
+Restart policy: {"Name":"no","MaximumRetryCount":0}
+Network: pasta
+
+## ChatGPT:
+
+The `bun: command not found` message is expected. That command was run on your **host**, where Bun isn't installed. Bun is available inside `lumetis-dev`, which is where we'll run the project commands. Nothing was changed by that failed command.
+
+The container configuration is now mostly accounted for:
+
+| Setting           | Existing value                      |
+| ----------------- | ----------------------------------- |
+| Image             | `oven/bun:latest`                   |
+| Working directory | `/workspace`                        |
+| Project mount     | Your Lumetis repository, read/write |
+| Vite              | Container port 8080 → host 5173     |
+| Network           | `pasta`                             |
+| Restart policy    | None                                |
+
+We can preserve those settings and add the missing port mapping for Decap.
+
+**One check before recreating the container:** Bunx reported that it saved a lockfile when resolving Decap. Since your repository is mounted into the container, let's see whether that changed your working tree.
+
+Run this on the host:
+
+```
+git status --short
+```
+
+Paste the output. I want to account for any dependency-file changes before touching the container. We'll keep the existing container as a backup rather than immediately deleting it.
+
+## Me:
+
+It didn't
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ git status --short\
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$
+
+but I can't help but wonder if we should remove the `package.json` & `package-lock.json` files so we don't end up confusing ourselves again since we're using bun
+
+## ChatGPT:
+
+I would clean up the package-management setup eventually, but I wouldn't remove both files. They're not equivalent.
+
+`package.json`**— absolutely keep it.**
+
+Bun uses `package.json` as its project manifest, just like npm does. It contains:
+
+- Project dependencies and development dependencies.
+- Application scripts (`dev`, `build`, `test`, etc.).
+- Package metadata.
+- Commands such as `cms:local`.
+
+Removing it would break the project's dependency and script definitions.
+
+`package-lock.json`**— potentially remove it.**
+
+That's npm's lockfile. Bun uses `bun.lock` (or the older `bun.lockb`) instead. Ideally, we should have one authoritative lockfile rather than competing lockfiles.
+
+However, before removing anything, let's establish exactly what's tracked in the repository.
+
+Run:
+
+```
+git ls-files package.json package-lock.json bun.lock bun.lockb
+```
+
+And:
+
+```
+ls -la package.json package-lock.json bun.lock bun.lockb 2>/dev/null
+```
+
+My recommendation for Lumetis:
+
+1. Keep `package.json`.
+2. Standardize on Bun.
+3. Keep `bun.lock` as the authoritative dependency lockfile.
+4. Remove `package-lock.json` once we've verified the Bun lockfile and dependency state.
+5. Update scripts that still explicitly invoke `npm` or `npx`.
+
+That last point matters: your current `package.json` still contains npm-based commands, including the Decap local backend script. Using Bun as the package manager doesn't automatically convert those commands.
+
+**The objective is one consistent toolchain, not deleting files just to make the repository look cleaner.**
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ git ls-files package.json package-lock.json bun.lock bun.lockb
+bun.lock
+bun.lockb
+package-lock.json
+package.json
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ ls -la package.json package-lock.json bun.lock bun.lockb 2>/dev/null
+-rw-rw-r--. 1 chris chris 169430 Aug 11 21:04 bun.lock
+-rwxrwxr-x. 1 chris chris 246885 Aug 11 21:04 bun.lockb
+-rw-r--r--. 1 chris chris 4221 Dec 12 09:44 package.json
+-rw-rw-r--. 1 chris chris 238357 Aug 11 21:04 package-lock.json
+
+## ChatGPT:
+
+Well, there's the inconsistency we were looking for. You currently have **three lockfiles** tracked alongside the project manifest:
+
+| File                | Purpose                      | Recommendation              |
+| ------------------- | ---------------------------- | --------------------------- |
+| `package.json`      | Project manifest and scripts | Keep                        |
+| `bun.lock`          | Modern Bun lockfile          | Keep, subject to validation |
+| `bun.lockb`         | Older binary Bun lockfile    | Likely remove               |
+| `package-lock.json` | npm lockfile                 | Likely remove               |
+
+I agree with your underlying point: Lumetis should have one package manager and one authoritative lockfile.
+
+However, I don't want to delete two lockfiles and discover that the remaining one doesn't accurately represent the installed dependencies.
+
+### **Let's establish which Bun version and lockfile are in use.**
+
+Run these commands:
+
+```
+podman exec lumetis-dev bun --version
+```
+
+```
+head -n 8 bun.lock
+```
+
+```
+git log -1 --format="%h %ad %s" --date=short -- package.json bun.lock bun.lockb package-lock.json
+```
+
+Then we can settle the cleanup properly.
+
+My intended end state is:
+
+- `package.json` retained.
+- `bun.lock` retained as the sole lockfile.
+- `bun.lockb` removed.
+- `package-lock.json` removed.
+- npm/npx references in project scripts replaced with Bun equivalents where appropriate.
+
+One important distinction: **Bun is the package manager and runtime**`package.json`**is still the project definition.** We want to eliminate competing tooling, not eliminate the manifest that makes the project work.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev bun --version
+1.4.5
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ head -n 8 bun.lock
+{
+"lockfileVersion": 1,
+"configVersion": 1,
+"workspaces": {
+"": {
+"name": "vite_react_shadcn_ts",
+"dependencies": {
+"@axe-core/playwright": "^4.11.1",
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ git log -1 --format="%h %ad %s" --date=short -- package.json bun.lock bun.lockb package-lock.json
+51a058d 2026-12-12 Generate CMS-driven route metadata after production build
+
+## ChatGPT:
+
+That confirms you're running **Bun 1.4.5**, and `bun.lock` is the modern text-based lockfile format. That's the one we should standardize on.
+
+There is one distinction I want to preserve before cleanup: removing an obsolete lockfile is not necessarily the same as removing a lockfile that your deployment environment relies on.
+
+My recommendation:
+
+| File                | Decision                                               |
+| ------------------- | ------------------------------------------------------ |
+| `package.json`      | Keep                                                   |
+| `bun.lock`          | Keep as authoritative                                  |
+| `bun.lockb`         | Retire                                                 |
+| `package-lock.json` | Retire once deployment tooling is confirmed to use Bun |
+
+### **One final check**
+
+Let's see whether the repository explicitly declares Bun and whether any deployment configuration still expects npm.
+
+Run:
+
+```
+grep -nE '"packageManager"|"engines"' package.json
+```
+
+And:
+
+```
+git ls-files | grep -E '(^|/)(netlify\.toml|vercel\.json|bunfig\.toml|Dockerfile|.*\.ya?ml)$'
+```
+
+I don't want us to clean up the local development environment in a way that accidentally breaks CI or deployment.
+
+**The end goal remains simple: one manifest, one lockfile, one package manager.** We just need to make sure the entire pipeline agrees before removing the leftovers.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ grep -nE '"packageManager"|"engines"' \
+package.json \
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ git ls-files | grep -E '(^|/)(netlify\\\
+.toml|vercel\\.json|bunfig\\.toml|Dockerfile|.\*\\.ya?ml)$' \
+**.github/workflows/testing.yml** \
+**.github/workflows/verify-seo-urls.yml** \
+**public/admin/config.yml** \
+**vercel.json**\
+
+## ChatGPT:
+
+That gives us a useful result.
+
+1. `package.json` has no `packageManager` or `engines` declaration. The repository doesn't formally declare which package manager should be used.
+2. The repository has two GitHub Actions workflows:
+   - `.github/workflows/testing.yml`
+   - `.github/workflows/verify-seo-urls.yml`
+3. `vercel.json` is tracked, so deployment configuration also needs to be considered.
+4. `public/admin/config.yml` is the Decap CMS configuration, not a package-manager configuration.
+
+**I would not delete the lockfiles just yet.** We need to check what CI and deployment actually use.
+
+I inspected all three relevant files on `development`. Here's the important finding: **the repository is currently configured to use npm in CI.**
+
+### **What the workflows actually do**
+
+| Configuration                   | Current tooling             |
+| ------------------------------- | --------------------------- |
+| GitHub Actions testing          | `npm ci`, `npm run`, `npx`  |
+| GitHub Actions SEO verification | `npm ci`, `npm run`         |
+| Vercel configuration            | No package-manager commands |
+| Local development container     | Bun 1.4.5                   |
+
+Both GitHub Actions workflows use Node 20, npm caching, and `npm ci`. The testing workflow also uses `npx` for Playwright.
+
+There are npm references inside `package.json` too:
+
+- `test:e2e`, `test:accessibility`, `test:seo`, `test:lighthouse` use `npx`.
+- `test:all` chains commands using `npm run`.
+- `cms:local` uses `npx decap-server`.
+
+### **My recommendation**
+
+Let's make Bun the standard across the entire project, not just the local container.
+
+I'd approach it in this order:
+
+1. Update both GitHub Actions workflows to install and use Bun.
+2. Replace npm/npx references in `package.json` with Bun equivalents.
+3. Declare the Bun version in `package.json` using `packageManager`.
+4. Validate `bun.lock` with a frozen install.
+5. Remove `package-lock.json` and `bun.lockb`.
+6. Verify local development, CI commands, and builds.
+
+**One important distinction:** The existing workflows trigger on `main`, not `development`. We can prepare and test these changes on `development` without changing production.
+
+I would not delete either lockfile today. We now have evidence that npm is still part of the project's CI configuration, so deleting its lockfile first would break the existing pipeline.
+
+The goal should be one consistent package-management system throughout Lumetis. Bun locally, Bun in CI, and Bun in the documented project setup. No competing tooling to keep track of.
