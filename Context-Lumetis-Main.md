@@ -11682,3 +11682,1108 @@ Committed
 [View the updated Current State](https://github.com/ItsCDubb/lumetis-context/blob/main/Context-Lumetis-Main.md?utm_source=chatgpt.com)
 
 Nothing was changed in `lumetis-main`.
+
+## Me:
+
+Good morning! Please read the `Context-Lumetis-Main.md` file in the `lumetis-context` repo. Don't just read`Current State`, but the rest of the conversation history as well. I also have a few questions for you
+
+1. Can we use Decap CMS as the back end for the website?
+2. Can we have the SEO also managed on the back end?
+3. Can we figure out why the insights blog is being exceptionally tricky when it wasn't this tricky to have Decap CMS on `chris.lumetis.io`
+
+## ChatGPT:
+
+Good morning, Chris! ☕
+
+I've located `ItsCDubb/lumetis-context` and fetched the actual `Context-Lumetis-Main.md` from its `main` branch.
+
+I've read the current-state section and the historical discussion appended to it, including yesterday's December 11 troubleshooting session.
+
+There are a few important things I want to establish before we change anything:
+
+- Your website work is on `ItsCDubb/lumetis-main`, branch `development`.
+- `main` must remain untouched.
+- The existing website design and infrastructure should be preserved.
+- Decap CMS 3.17.3 and Core 3.20.2 were loading locally.
+- The Netlify authentication failure is still unresolved. We have evidence of the failure, but not its root cause.
+- We should not repeat yesterday's diagnostics or start changing configuration based on guesses.
+
+And I agree with the broader direction of your questions: **the objective should be a manageable publishing system, not an increasingly complicated CMS experiment.**
+
+I also went further than the context document: I inspected the actual files in both GitHub repositories, comparing the existing portfolio CMS with the Lumetis implementation on `development`.
+
+That comparison revealed something important.
+
+### **1. Can Decap CMS be the backend for Lumetis?**
+
+Yes
+
+Absolutely. In fact, I still think it's a good fit.
+
+One distinction: Decap is a content-management backend, not a replacement for an application's operational backend.
+
+For Lumetis, the architecture would look like this:
+
+**Decap CMS**
+
+Browser-based content management
+
+**GitHub — lumetis-main**
+
+Markdown, images, metadata and version history
+
+**Lumetis website**
+
+Builds and displays the managed content
+
+This would give you control over:
+
+- Insights articles.
+- Article images and image descriptions.
+- Categories and tags.
+- Publication dates.
+- Featured articles.
+- SEO information.
+- Social media copy.
+- Potentially other website content later.
+
+The website would generate its pages from that content.
+
+No Sanity subscription. No external content database. No unnecessary infrastructure.
+
+**One important finding:** Decap is already partially configured in the Lumetis repository, but the website isn't actually using it yet.
+
+The current `Insights.tsx` and `InsightsPost.tsx` still retrieve their content from Sanity.
+
+So we've installed part of the management interface without completing the connection between the CMS and the website.
+
+That's something we need to correct.
+
+### **2. Can SEO be managed through Decap?**
+
+Yes
+
+And I would absolutely include it.
+
+Rather than hardcoding SEO information into React components, we can give every article its own SEO section in Decap.
+
+Here's what I'd implement:
+
+**Article information**
+
+CONTENT
+
+- Article title
+- URL slug
+- Excerpt
+- Author
+- Publication date
+- Category and tags
+- Featured image
+
+**SEO settings**
+
+SEARCH ENGINE OPTIMIZATION
+
+- SEO title
+- Meta description
+- Canonical URL (optional override)
+- Search indexing enabled/disabled
+- Structured data settings
+
+**Social sharing**
+
+OPEN GRAPH / SOCIAL METADATA
+
+- Social sharing title
+- Social sharing description
+- Social preview image
+- LinkedIn introduction
+- Facebook introduction
+- Instagram caption
+- Threads post
+
+The existing `Seo.tsx` already supports:
+
+- Page titles.
+- Meta descriptions.
+- Canonical URLs.
+- Open Graph information.
+- Twitter metadata.
+- Article publication dates.
+- JSON-LD structured data.
+
+That's useful existing infrastructure. We shouldn't throw it away.
+
+We should connect it to the CMS.
+
+**One technical consideration:** Lumetis currently uses a client-rendered React/Vite application. Simply updating React Helmet metadata after the page loads isn't sufficient for reliable social previews, because some social crawlers don't execute JavaScript.
+
+I'd therefore include article prerendering or static generation in the implementation. That way, search engines and social platforms receive the correct metadata in the actual HTML response.
+
+I want the SEO information managed in one place and reliably delivered everywhere.
+
+### **3. Why is Insights proving so difficult?**
+
+This is where things get interesting.
+
+I found several differences between the working portfolio implementation and Lumetis.
+
+#### **A. The existing portfolio CMS is considerably simpler**
+
+I inspected:
+
+`ItsCDubb/chris-portfolio-lumetis/admin/config.yml`
+
+Its backend configuration is essentially:
+
+```
+backend:
+  name: github
+  repo: ItsCDubb/chris-portfolio-lumetis
+  branch: main
+
+local_backend: true
+```
+
+It uses Decap to manage structured JSON files.
+
+For example:
+
+- Homepage settings.
+- Professional information.
+- Projects.
+- FAQs.
+- Contact information.
+- Technology information.
+
+The website consumes those files.
+
+That's a relatively straightforward content-management arrangement.
+
+#### **B. Lumetis has an existing Sanity dependency**
+
+This is the biggest architectural difference.
+
+I inspected the actual Lumetis source code.
+
+`src/lib/sanity.ts` contains the Sanity client, image URL builder, content types and GROQ queries.
+
+`Insights.tsx` retrieves articles using Sanity.
+
+`InsightsPost.tsx` uses Sanity's Portable Text renderer.
+
+And that renderer supports some fairly sophisticated content:
+
+- Custom diagrams.
+- Comparison tables.
+- System diagrams.
+- Step progressions.
+- Inline images.
+- Captions.
+- Headings and formatting.
+
+So this isn't simply replacing one CMS login screen with another.
+
+We're replacing an existing content delivery system while preserving the presentation and functionality.
+
+That's a migration, not an installation.
+
+#### **C. The current Decap configuration isn't fully connected**
+
+I found these settings in `public/admin/config.yml`:
+
+```
+backend:
+  name: github
+  repo: ItsCDubb/lumetis-main
+  branch: development
+  base_url: https://api.netlify.com
+  auth_endpoint: auth
+  site_domain: cms.netlify.com
+```
+
+It also defines an Insights collection under:
+
+```
+folder: content/insights
+```
+
+And image uploads under:
+
+```
+media_folder: public/images/insights
+```
+
+However, the current repository directory listing doesn't contain either `content/insights` or `public/images/insights`.
+
+Those are configuration destinations, not evidence of an implemented content system.
+
+There are also two other important differences:
+
+| Feature                | Portfolio                 | Lumetis               |
+| ---------------------- | ------------------------- | --------------------- |
+| GitHub backend         | Yes                       | Yes                   |
+| Local backend          | Enabled                   | Not enabled           |
+| Netlify OAuth settings | Not explicitly configured | Explicitly configured |
+| Content model          | Structured JSON           | Markdown collection   |
+| Frontend integration   | Existing content files    | Still Sanity          |
+| Scheduling             | Not required              | Not implemented       |
+
+I think that local-backend difference deserves particular attention.
+
+We previously established that Decap's local backend could work through a proxy on port 8081.
+
+The Lumetis configuration currently doesn't enable it.
+
+Consequently, our local testing is attempting to use the Netlify OAuth flow instead of the simpler local editing arrangement used by the portfolio project.
+
+That is a concrete difference worth addressing.
+
+It doesn't conclusively explain the Netlify callback failure, but it gives us a way to avoid making local development dependent on that authentication flow.
+
+#### **D. We have been trying to solve several problems simultaneously**
+
+We've effectively been dealing with four separate systems:
+
+1. Decap CMS configuration.
+2. GitHub authentication through Netlify.
+3. Migration from Sanity to Markdown.
+4. Website rendering and scheduled publishing.
+
+Those systems are related, but they don't need to be implemented or debugged simultaneously.
+
+That's where I think we've made this unnecessarily difficult.
+
+### **My recommendation: simplify the implementation**
+
+I wouldn't abandon Decap.
+
+I wouldn't introduce another CMS.
+
+I wouldn't rebuild the website.
+
+I'd approach this as a controlled migration.
+
+**Proposed implementation sequence**
+
+1. **Get local Decap working**
+
+   Reproduce the portfolio's local-backend approach, using the previously tested proxy arrangement.
+
+   This lets us test the CMS without depending on Netlify OAuth.
+
+2. **Complete the content model**
+
+   Establish the Markdown article structure, metadata, image management and SEO fields.
+
+3. **Connect the website**
+
+   Replace the Sanity queries with the Markdown content source.
+
+   Preserve the existing masonry layout and article presentation, including custom content components where needed.
+
+4. **Implement SEO and prerendering**
+
+   Generate article-specific metadata in the actual HTML output.
+
+5. **Implement scheduled publishing**
+
+   Support your 1st and 15th publication dates without requiring you to log in on publication day.
+
+6. **Test the entire workflow**
+
+   Create an article, upload images, edit SEO, save a draft, schedule publication and verify the public result.
+
+The existing social media copy fields can remain part of the article management system. Automated distribution to LinkedIn, Facebook, Instagram and Threads can be addressed separately.
+
+### **One final point**
+
+I want to distinguish something important.
+
+We haven't established the root cause of the Netlify authentication failure. Yesterday's evidence shows Netlify returning an authentication error before Decap receives its authorization handoff.
+
+We shouldn't pretend that's fixed.
+
+But I also don't think we should let that one problem hold the entire publishing project hostage.
+
+**We can develop and test the content management system locally, independently of the production authentication problem.**
+
+### **Where I'd like to take this**
+
+My preference is to preserve what works in both repositories:
+
+- The working Decap implementation from your portfolio.
+- The existing Lumetis website and its Insights presentation.
+- The existing SEO infrastructure.
+- GitHub as the source of truth.
+- Netlify only where it actually provides something we need.
+
+No new CMS. No unnecessary services. No redesign.
+
+**One question before we start changing anything:**
+
+Would you be comfortable with us treating the portfolio's Decap implementation as the reference implementation and adapting it for Lumetis, rather than continuing to troubleshoot the current Lumetis CMS configuration in isolation?
+
+I think that's the most sensible way forward.
+
+## Me:
+
+I was asking about the SEO for the whole lumetis.io site; also, I was asking about managing the whole site from one back end, like if there's text, let's be able to change it; if there're pictures, let's be able to change them too. I was thinking Decap CMS could be an open-source replacement for WordPress. I like WordPress, don't get me wrong, but I don't like PHP all that much & I feel it's too big. Also, I don't even know how to install it without a hosting provider.
+
+## ChatGPT:
+
+Ah! That changes the scope of what we're discussing, and I understand your original thinking much better now.
+
+You're not asking for a CMS just to manage the Insights blog.
+
+**You're asking whether Decap CMS can become the content-management system for the entire Lumetis website — effectively replacing WordPress as the publishing and website-management platform.**
+
+And yes. That's a very reasonable architecture.
+
+I actually think it fits Lumetis particularly well because it separates two things that WordPress tends to bundle together:
+
+1. The website itself: design, layout, functionality and application logic.
+2. The content: text, images, SEO, navigation, pages and publishing.
+
+You shouldn't have to edit React components every time you want to change a paragraph, replace an image or update a page title.
+
+That's precisely what a CMS should solve.
+
+### **What I would build for Lumetis**
+
+I'd organize Decap into several content-management sections, much like WordPress has its dashboard menus.
+
+**Lumetis Content Manager**
+
+Proposed
+
+**Global Site Settings**
+
+Site identity, logo, favicon, global SEO, social defaults
+
+**Pages**
+
+Home, About, Services, Assessment, FAQ, Contact, Privacy, Terms
+
+**Insights**
+
+Articles, categories, images, authors, publication scheduling
+
+**Media Library**
+
+Images, logos, illustrations and other media
+
+**SEO Management**
+
+Page titles, descriptions, indexing, canonical URLs and social previews
+
+**Navigation & Footer**
+
+Menus, links, footer content and social links
+
+**Brand & Appearance**
+
+Brand assets, selected visual settings and reusable content blocks
+
+This is achievable using Decap's file collections and folder collections. They allow us to define different editing interfaces for individual pages and groups of content.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://decapcms.org&sz=32)
+
+Open-Source Content Management System+1
+
+### **How the actual website would work**
+
+Consider the homepage.
+
+Today, much of its content is embedded in React components.
+
+I'd rather have something like:
+
+```
+content/
+├── settings/
+│   ├── site.json
+│   ├── seo.json
+│   ├── navigation.json
+│   └── footer.json
+│
+├── pages/
+│   ├── home.md
+│   ├── about.md
+│   ├── services.md
+│   ├── assessment.md
+│   ├── faq.md
+│   ├── contact.md
+│   └── ...
+│
+└── insights/
+    ├── article-one.md
+    └── article-two.md
+
+public/
+└── images/
+    ├── branding/
+    ├── pages/
+    └── insights/
+```
+
+The React components would become presentation templates.
+
+For example:
+
+- Change homepage wording in Decap → homepage updates.
+- Replace the hero image → homepage displays the replacement.
+- Change the logo → website navigation updates.
+- Change the SEO description → metadata updates.
+- Add a new article → it appears in Insights.
+- Update navigation → menus update throughout the website.
+
+The design remains controlled by the application. The content becomes editable.
+
+That's an important distinction: **we're not giving the CMS permission to redesign the website accidentally.**
+
+### **Whole-site SEO**
+
+I would make SEO a first-class part of the CMS, not an afterthought.
+
+There should be two levels:
+
+**Global SEO**
+
+- Website identity.
+- Default title suffix.
+- Default meta description.
+- Default social sharing image.
+- Organization information.
+- Default structured data.
+- Indexing defaults.
+
+**Individual page SEO**
+
+- SEO title.
+- Meta description.
+- Canonical URL.
+- Index/no-index setting.
+- Open Graph title and description.
+- Social preview image.
+- Page-specific structured data where appropriate.
+
+Technical SEO should also be handled automatically:
+
+- XML sitemap.
+- Robots.txt.
+- Canonical URL generation.
+- Structured data.
+- Correct image alternative text.
+- Redirect management.
+- Prerendered metadata.
+
+We already have SEO generation scripts in the Lumetis repository. We should extend those rather than introduce another SEO system.
+
+### **What about WordPress without a hosting provider?**
+
+Here's where Decap has a real advantage.
+
+WordPress is a traditional application that normally needs:
+
+- PHP.
+- A database.
+- A web server.
+- Application hosting.
+- Updates and maintenance.
+
+Decap doesn't need that architecture.
+
+It's essentially a JavaScript application that edits content stored in Git. The documentation explicitly describes using it independently of Netlify.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://decapcms.org&sz=32)
+
+Open-Source Content Management System+1
+
+There is one distinction worth understanding:
+
+| Component          | Requirement                                      |
+| ------------------ | ------------------------------------------------ |
+| Decap CMS          | Static files                                     |
+| Content storage    | Git repository                                   |
+| Website            | Static hosting                                   |
+| Authentication     | OAuth service or supported hosted authentication |
+| Website deployment | Automated build and deployment                   |
+
+You don't need a traditional PHP hosting package.
+
+You do need somewhere to serve the public website and its `/admin` interface. For remote editing, you also need authentication. Decap offers GitHub authentication options, including its hosted Decap Turbo service and independently hosted OAuth proxies.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://decapcms.org&sz=32)
+
+Open-Source Content Management System+1
+
+Local development can work without production authentication.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://decapcms.org&sz=32)
+
+Open-Source Content Management System
+
+### **My architectural recommendation**
+
+I'd keep the existing stack:
+
+**Decap CMS**
+
+Entire website content management
+
+**GitHub**
+
+Content, media, version history
+
+**Bun + Vite + React**
+
+Existing presentation and application functionality
+
+**Static website deployment**
+
+Prerendered pages, SEO and public website
+
+I would also remove the Sanity dependency once the migration is complete.
+
+One thing I would _not_ do is immediately start converting every component. First, we need a complete content inventory so we don't overlook text, images, buttons, labels, links or other editable elements.
+
+### **One architectural decision**
+
+I want to make sure we're aligned on the scope before proceeding.
+
+When you say manage the entire website, I interpret that as:
+
+**If something is intended to be visible to a website visitor, you should generally be able to edit it through Decap CMS without opening the source code.**
+
+That includes the content of forms, service descriptions, buttons, navigation, images, FAQs, page content and SEO.
+
+Layout, application logic, integrations and functionality remain developer-controlled.
+
+Is that the model you're envisioning?
+
+Because if so, I'd treat this as building Lumetis a complete, Git-based WordPress alternative—not merely fixing the Insights blog. And that's a much better architectural target.
+
+## Me:
+
+I want to go ahead & answer you. You asked, "If something is intended to be visible to a website visitor, you should generally be able to edit it through Decap CMS without opening the source code." Yes, exactly that! Also, I would like the page to be broken up into sections. If you look at the [https://www.lumetis.io](https://www.lumetis.io) site now, the landing page is broken up into sections. I would also like to edit the Global SEO & then individual page SEO, that makes sense & I like it a whole bunch
+
+## ChatGPT:
+
+Perfect. That gives us a clear direction, and it confirms that **Decap CMS should manage the content of the entire Lumetis website, not just the Insights blog.**
+
+I also agree with breaking pages into editable sections. We shouldn't turn every page into one enormous text field, nor should changing a heading require editing React code.
+
+The model I'd recommend is:
+
+- **Pages** contain an ordered collection of sections.
+- **Sections** have defined types, such as Hero, Text, Image, Services, Feature Grid, Testimonials, FAQ, CTA, and Contact.
+- **Decap CMS** lets you add, edit, remove, and reorder those sections.
+- **React** renders each section using the existing site's design system.
+- **SEO** has global defaults and individual page overrides.
+
+That gives you control over the actual content and page composition without making the CMS responsible for application code or functionality.
+
+### **The CMS structure I'd build**
+
+I would use a **section-based page editor**, rather than a traditional page editor where every page has a fixed collection of fields.
+
+For example, the homepage could be represented as:
+
+**Homepage**
+
+Editable in Decap
+
+01
+
+**Hero**
+
+Headline, supporting copy, background or featured image, CTA
+
+02
+
+**Problem / positioning**
+
+Section heading, body copy, optional image
+
+03
+
+**Services**
+
+Service cards, descriptions, links
+
+04
+
+**How we work**
+
+Steps, explanations, supporting visuals
+
+05
+
+**Why Lumetis**
+
+Features, differentiators, proof points
+
+06
+
+**Call to action**
+
+Closing message, button text and destination
+
+Illustrative structure, not a claim that these are the exact current homepage sections. We'd map the actual site before defining the final section list.
+
+The important part is that each section is its own editable item. In Decap, you could change its content, replace its images, add another section, remove one, or change the order. The site would render the result using its existing visual design.
+
+I'd also make the section types reusable across pages. A CTA section shouldn't need a separate implementation just because it appears on the About page instead of the homepage.
+
+### **SEO: two levels of control**
+
+| Global SEO settings                | Individual page SEO                             |
+| ---------------------------------- | ----------------------------------------------- |
+| Default site title and description | Page title                                      |
+| Default social sharing image       | Meta description                                |
+| Organization/site information      | Canonical URL                                   |
+| Default social metadata            | Social sharing title and image                  |
+| Global structured-data settings    | Page-specific structured data where appropriate |
+
+Individual pages would inherit global defaults unless you override them. That avoids having to enter the same information repeatedly.
+
+One technical point matters here: we'll need to ensure each page's SEO metadata is present in the HTML delivered to search engines and social platforms. Simply updating metadata after React loads isn't a sufficiently robust solution.
+
+### **Mapping the existing homepage**
+
+I was able to retrieve the indexed homepage content. Its current structure already gives us a good starting point. I can identify these existing content areas:
+
+1. **Hero** — “We don’t just solve problems. We prevent them.”
+2. **More Than AI Consultants** — the three-part explanation of how Lumetis works.
+3. **What Lumetis Does** — AI Audit, AI Implementation, AI Strategy.
+4. **Advisory & Delivery** — Executive Advisory, Training, Speaking.
+5. **About Lumetis** — the firm's positioning and philosophy.
+6. **The Lumetis Team** — founder profile, specialties and image.
+7. **The Lumetis System** — client platform explanation and CTA.
+8. **Why Organizations Work with Lumetis** — strategic thinking, practical implementation and decision-making.
+
+That's the actual content structure reflected in the indexed page, rather than a proposed replacement for it.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://www.lumetis.io&sz=32)
+
+Strategic AI Partner for SMBs
+
+We should preserve the existing design and content while making those areas editable. I wouldn't redesign the homepage just to accommodate a CMS.
+
+### **How I'd organize Decap**
+
+I'd give the CMS a straightforward navigation:
+
+- **Pages** — homepage and every other public-facing page, built from sections.
+- **Insights** — articles, categories, authors and featured images.
+- **Media Library** — images and other reusable media.
+- **Global SEO** — site-wide defaults and organization metadata.
+- **Navigation & Footer** — menus, links and footer content.
+- **Site Settings** — global contact details, social links and other shared information.
+
+There is one distinction worth preserving: editing a page's sections should not mean being able to accidentally change the underlying functionality. For example, a button's text and destination can be editable, but the application logic behind a booking or contact form should remain controlled by the code.
+
+### **The implementation order**
+
+I'd approach this in stages:
+
+1. **Inventory the existing site.** Identify every public page, its sections, editable text, images, links and SEO metadata.
+2. **Define the CMS content model.** Establish reusable section types and global settings before migrating content.
+3. **Build the Decap collections and widgets.** Make the editing experience practical, not just technically functional.
+4. **Connect the React frontend.** Replace hardcoded visitor-facing content with CMS-managed content.
+5. **Implement global and page-level SEO.** Include proper HTML metadata, structured data, canonical URLs and sitemap generation.
+6. **Migrate Insights.** Remove the existing Sanity dependency once the replacement is working.
+7. **Test the complete workflow.** Edit, preview, publish, verify and confirm that the live site reflects the changes.
+
+**My recommendation:** We should start with the inventory, not the CMS configuration. We've already seen how easy it is to get stuck making the CMS work without having fully defined what it needs to manage.
+
+The end result should be one backend where you can manage the entire public-facing Lumetis website—content, sections, images, navigation and SEO—without having to open the source code for routine changes.
+
+# Me:
+
+Then let's make 1-7 happen
+
+## ChatGPT:
+
+Let's do it. We'll treat this as a proper website-wide CMS migration, not another attempt to patch the existing Insights configuration.
+
+I'll keep the work on the `development` branch. **Production&#x20;**`main`**&#x20;stays untouched.** We'll preserve the existing visual design and functionality, and make content management the focus of the changes.
+
+The seven stages are our acceptance plan. I won't call a stage complete just because its configuration files exist; we'll verify that the actual editing and publishing workflow works.
+
+### **Stage 1: Initial audit findings**
+
+I've checked the current `development` branch and the actual page/component source. A few important things are now clear:
+
+- The homepage is already component-based, with separate Hero, Values, Services, About and Why sections. That's a good foundation for section editing.
+- The other public pages are largely hardcoded in React, including the FAQ, Assessment, Contact, Booking, Privacy, Terms and Data Deletion pages.
+- Insights currently depends on Sanity. Decap's existing collection writes Markdown files, but the React frontend still reads articles from Sanity. So the current CMS setup is not yet a working end-to-end publishing system.
+- SEO is split between the React `Seo` component and hardcoded metadata in `index.html`. We need one consistent source of truth.
+- Navigation and footer content are hardcoded too, so they need to move into the CMS.
+
+One important scope detail: the legal and privacy pages should be editable, but their content must be preserved exactly during migration. We should not accidentally rewrite legal language as part of a technical CMS conversion.
+
+I've started the work and made two concrete changes in the repository.
+
+**Stage 1 — Website inventory**
+
+Documented
+
+`docs/cms-migration-audit.md`
+
+Records the existing routes, homepage sections, shared content, assets, SEO implementation, Sanity dependencies, and functional boundaries.
+
+**Stage 2 — CMS content model**
+
+Designed
+
+`docs/cms-content-model.md`
+
+Defines the page structure, reusable section types, global settings, SEO fields, Insights article model, and validation rules.
+
+Both commits are on `development`. No production files or branch were changed.
+
+**Next: implementation.** I'll use that model to build the Decap collections and React content-rendering layer, then migrate the homepage first. That gives us a working pattern before we convert every other page.
+
+One infrastructure issue remains: CMS authentication and the actual preview deployment need to be verified. The deployment-account lookup was not authorized, so I won't pretend that part is resolved.
+
+We're moving from planning into implementation, with each stage verified before moving on.
+
+## Me:
+
+I'm all for us fixing the login issue, but I think that should come **AFTER** the migration is finished
+
+## ChatGPT:
+
+Agreed. That's the better order.
+
+We don't need to solve CMS authentication to build and migrate the website. We can do the implementation and validation locally first, using Decap's local development backend.
+
+I'd revise the sequence:
+
+1. Complete the content inventory.
+2. Define the CMS content model.
+3. Build all Decap collections and content schemas.
+4. Build the React content layer and migrate every public page.
+5. Implement global SEO, individual page SEO, and sitemap generation.
+6. Migrate Insights from Sanity and remove the dependency once verified.
+7. Test the complete site locally, including editing, section ordering, images, page rendering, and SEO.
+
+**Then we tackle authentication and publishing.**
+
+That means the login issue won't interrupt the migration or dictate how we structure the website. We'll have a complete, locally testable CMS implementation before returning to OAuth.
+
+One distinction: local CMS editing and publishing to GitHub are separate workflows. We can verify the former before fixing the latter.
+
+I'll use this as the revised implementation order.
+
+## Me:
+
+Alright, let's make it happen
+
+## ChatGPT:
+
+I’m starting on the `development` branch only. I’ve rechecked the current repository state: the existing CMS is still configured for Insights alone, the public pages are still React-driven, and Insights still depends on Sanity.
+
+I’m going to build the migration around the existing site rather than replace its design. The first implementation boundary is the content model and CMS configuration; then the React pages can consume that content without changing the site’s behavior. Authentication remains deliberately out of scope until the local migration is complete.
+
+The first concrete change is now in `development`: Decap’s configuration has been expanded beyond Insights to include page documents with ordered section blocks, global site/SEO/navigation/footer settings, FAQ content, and Insights articles. I’ve also added the initial homepage content document and the global settings documents.
+
+One important implementation detail: I’m keeping the existing public contact details and social URLs grounded in the current source rather than introducing new values. I’ve corrected those settings against the live code. Next I’m connecting the content documents to the React rendering layer; a CMS schema by itself would only give us an editor, not a working website migration.
+
+The React side is now consuming CMS content on three important areas:
+
+- **Homepage:** the hero, value cards, services, about content, team profile, and differentiator cards now come from an ordered CMS page document.
+- **Assessment:** the offer, deliverables, options, consulting terms, and CTA are structured CMS sections. The $300 price and two included consulting hours are preserved.
+- **FAQ:** categories and answers now come from the CMS document, and the FAQ structured data is generated from that same content rather than a separate hardcoded list.
+
+The shared navigation, contact details, social links, and footer are also now driven by the global settings documents. I’m continuing through the remaining routes and the Insights/Sanity cutover; this is not yet a finished or locally validated migration.
+
+We've made substantial progress. The migration is now implemented across most of the public site, with one major content migration still outstanding.
+
+Everything below is committed to `development`. Production `main` has not been changed.
+
+### **What's now implemented**
+
+Committed to development
+
+| Area                          | Status                                                  |
+| ----------------------------- | ------------------------------------------------------- |
+| Decap CMS configuration       | Expanded beyond Insights                                |
+| Homepage                      | CMS-managed sections                                    |
+| Assessment                    | CMS-managed content and terms                           |
+| Contact                       | CMS-managed copy, form labels and help options          |
+| Booking                       | CMS-managed copy and Calendly settings                  |
+| FAQ                           | CMS-managed questions and answers                       |
+| Privacy, Terms, Data Deletion | Migrated to structured CMS content                      |
+| Startboard Privacy            | Migrated to structured CMS content                      |
+| Navigation and Footer         | Global CMS settings                                     |
+| Media Library                 | Existing site images copied into it                     |
+| Global SEO                    | CMS-managed defaults                                    |
+| Individual page SEO           | CMS-managed overrides                                   |
+| Sitemap and robots            | Read canonical origin and page routes from CMS settings |
+| Insights                      | Hybrid Decap/Sanity implementation                      |
+
+A few important details:
+
+- Homepage sections can be edited and reordered without changing React source.
+- The existing design and application behavior remain in code.
+- Contact form validation, submission, and anti-abuse behavior remain in code; its visitor-facing wording is editable.
+- Insights now has a structured article editor supporting paragraphs, headings, lists, images, flow diagrams, comparison tables, system diagrams, and step progressions.
+- New Decap articles can render alongside existing Sanity articles. The existing Sanity content has not been removed.
+
+### **SEO implementation**
+
+This goes beyond changing metadata after React loads.
+
+The migration includes a post-build process that generates route-specific HTML metadata, including canonical URLs, descriptions, Open Graph, Twitter metadata, robots directives, and structured data. FAQ and new CMS article structured data are included.
+
+The sitemap now derives static routes from the CMS page documents and includes Decap articles alongside remaining Sanity articles.
+
+### **What remains**
+
+The largest outstanding item is the existing Insights content.
+
+The Sanity articles still need to be exported and migrated, including their full body content and custom diagrams. Once those are verified against the originals, we can remove Sanity completely.
+
+The legal pages also need a local text and visual review. Their content has been extracted into editable sections, but I have not yet verified the rendered pages against the originals.
+
+And importantly, **I have not run a local build or browser test**. I won't claim that this is validated when it isn't.
+
+### **First local test**
+
+I added a local CMS server command. Authentication and publishing remain untouched, as agreed.
+
+Pull the latest `development` branch into your local working copy, then use two terminals:
+
+**Terminal 1 — Decap local backend**
+
+```
+bun run cms:local
+```
+
+**Terminal 2 — Website**
+
+```
+bun run dev
+```
+
+The Vite configuration uses port `8080`, so open:
+
+`http://localhost:8080/admin/`
+
+The local backend should let us test editing without resolving GitHub/Netlify authentication first. Changes will be written to the local working tree, not published remotely.
+
+After that, the validation commands are:
+
+```
+bun run lint
+bun run build
+bun run test:seo
+```
+
+The latest development commit is `af21de930a743a37cbe8b88d09f28c1e1857b28c`. The main branch remains at `4a8943a127ac6bebbbedc562783d3fd6a58d1ee5`.
+
+**My recommendation:** let's validate the local CMS and page rendering before making another architectural change. Then we'll finish the Sanity export and cutover, and only after that tackle authentication and publishing.
+
+The goal is still the same: manage the website as content, not as a collection of source files.
+
+## Me:
+
+About the authentication issue, what is [https://chris.lumetis.io](https://chris.lumetis.io) doing differently since I can log in on the back end there without any issues?
+
+## ChatGPT:
+
+That's actually a very useful clue. We've already got a working implementation to compare against, and the difference is more specific than I initially treated it.
+
+**The Chris portfolio CMS is using a simpler authentication configuration than the Lumetis CMS.**
+
+I compared the actual `admin/config.yml` files in both repositories.
+
+### **1. The working configuration: chris.lumetis.io**
+
+Repository: `ItsCDubb/chris-portfolio-lumetis`
+
+Its backend configuration is:
+
+```
+backend:
+  name: github
+  repo: ItsCDubb/chris-portfolio-lumetis
+  branch: main
+
+local_backend: true
+```
+
+That's it.
+
+There are no explicit OAuth endpoint overrides, no `site_domain`, and no custom authentication URL.
+
+The production login works through the GitHub OAuth provider configured in Netlify. You have already successfully authenticated, accessed the CMS, and published content through that setup.
+
+### **2. The Lumetis configuration**
+
+Repository: `ItsCDubb/lumetis-main`
+
+Currently:
+
+```
+local_backend: true
+
+backend:
+  name: github
+  repo: ItsCDubb/lumetis-main
+  branch: development
+  base_url: https://api.netlify.com
+  auth_endpoint: auth
+  site_domain: cms.netlify.com
+```
+
+There are three additional authentication settings here:
+
+| Setting         | Chris portfolio | Lumetis                   |
+| --------------- | --------------- | ------------------------- |
+| `base_url`      | Not specified   | `https://api.netlify.com` |
+| `auth_endpoint` | Not specified   | `auth`                    |
+| `site_domain`   | Not specified   | `cms.netlify.com`         |
+
+The most suspicious setting is `site_domain`.
+
+The CMS is being served from the Lumetis website, but the configuration identifies its authentication site domain as `cms.netlify.com`.
+
+That is a meaningful difference in the authentication handoff.
+
+### **3. What I think is happening**
+
+The important distinction is that Decap has two separate responsibilities:
+
+1. Authenticate you with GitHub.
+2. Authorize Decap to access the configured repository.
+
+The GitHub repository and branch determine where content is stored. They don't, by themselves, explain why the OAuth login fails.
+
+The working portfolio already demonstrates that your GitHub account, Decap, and Netlify OAuth provider can work together.
+
+The Lumetis setup appears to be introducing additional authentication configuration that the working setup doesn't need.
+
+I would investigate that before changing anything else.
+
+### **4. What I recommend**
+
+I would make Lumetis use the same authentication configuration as the working portfolio:
+
+```
+backend:
+  name: github
+  repo: ItsCDubb/lumetis-main
+  branch: development
+
+local_backend: true
+```
+
+Keep the repository and branch specific to Lumetis. Remove the three explicit OAuth overrides.
+
+That gives us a controlled comparison: same CMS authentication configuration, different repository.
+
+**One important distinction:** `local_backend: true` enables the local development proxy. It does not provide production authentication. The working production login is still using Netlify's configured GitHub OAuth provider.
+
+I would not change anything yet, since we agreed authentication comes after the content migration. But we've narrowed down the difference considerably.
+
+My takeaway: **we shouldn't build a new authentication solution for Lumetis until we've tried reproducing the configuration that already works on Chris's portfolio.** That is the simplest, most evidence-based starting point.
+
+## Me:
+
+Also, since I completely shut down my computer, don't I need to start everything with Podman?
+
+## ChatGPT:
+
+Yes. Since you completely shut down the computer, any containers that were running previously will have stopped. You'll need to start the Podman environment again before accessing the local CMS and website.
+
+There are two things to distinguish:
+
+1. **Podman containers** — the development environment.
+2. **Decap local backend** — the CMS authentication/content proxy, which may need its own process.
+
+First, check what's running:
+
+```
+podman ps -a
+```
+
+If your Lumetis development container still exists, start it:
+
+```
+podman start lumetis-dev
+```
+
+Then check:
+
+```
+podman ps
+```
+
+If the container has a different name, use the actual name shown by `podman ps -a`.
+
+Once inside the development environment, we'll start the CMS and Vite processes using the project's scripts.
+
+**One thing I don't want to do:** assume the container name, startup command, or whether the local backend is already included in the container. We should use your existing Podman setup rather than create another one.
+
+Show me the output of `podman ps -a`, and I'll give you the exact startup sequence.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman start lumetis-dev
+lumetis-dev
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman ps
+CONTAINER ID IMAGE COMMAND CREATED STATUS PORTS NAMES
+7ac5d96f725d docker.io/oven/bun:latest bun run dev -- --... 41 hours ago Up 26 seconds 0.0.0.0:5173->8080/tcp lumetis-dev
+
+## ChatGPT:
+
+Perfect. The `lumetis-dev` container is running again. 👍
+
+Your existing port mapping is:
+
+- **Host:** `5173`
+- **Container:** `8080`
+- **Container:** `lumetis-dev`
+- **Status:** Running
+
+That means the development container has restarted and its configured command (`bun run dev`) is running.
+
+Open:
+
+\*\*http\://localhost:5173\*\*
+
+One important distinction: this confirms the Vite development server is running, but it doesn't yet confirm Decap's local backend is running.
+
+Let's check that before proceeding. In another terminal, run:
+
+```
+podman exec lumetis-dev ps aux
+```
+
+That will let us see which processes are actually running inside the container, without changing anything.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev ps aux
+Error: crun: executable file `ps` not found in $PATH: No such file or directory: OCI runtime attempted to invoke a command that was not found
+
+## ChatGPT:
+
+That's expected with the minimal `oven/bun` image. It doesn't include the `ps` utility. Nothing is wrong with the container.
+
+Let's check the processes using `/proc` instead, which doesn't require installing anything.
+
+Run:
+
+```
+podman exec lumetis-dev sh -c 'for p in /proc/[0-9]*; do printf "%s: " "${p##*/}"; tr "\0" " " < "$p/cmdline" 2>/dev/null; echo; done'
+```
+
+This will show the running processes, including whether a Decap local backend is running alongside Vite.
+
+No packages need installing, and we're not changing your environment.
