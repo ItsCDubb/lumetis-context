@@ -13289,3 +13289,1361 @@ I'd approach it in this order:
 I would not delete either lockfile today. We now have evidence that npm is still part of the project's CI configuration, so deleting its lockfile first would break the existing pipeline.
 
 The goal should be one consistent package-management system throughout Lumetis. Bun locally, Bun in CI, and Bun in the documented project setup. No competing tooling to keep track of.
+
+## Me:
+
+1. Read the latest version of `Context-Lumetis-Main` in the `lumetis-context` repo. Make sure you read the whole file, not just the `Current State` as that hasn't been updated yet because we're still working.
+2. We're working in the `lumetis-main` repo under the `development` branch.
+3. I think your previous ideas are good ones, so how do we go about making those happen?
+
+## ChatGPT:
+
+I've retrieved the latest `Context-Lumetis-Main.md` from `ItsCDubb/lumetis-context`, branch `main`. The file is 558,034 characters; its `Current State` section is dated December 11, but the conversation history continues through the December 12 work we've just done. I'll use the historical discussion as well as the current repository evidence rather than treating that older status section as today's state.
+
+We're working exclusively in `ItsCDubb/lumetis-main`**, branch**`development`. Nothing below requires changing production `main`.
+
+### **What the evidence tells us**
+
+The package-manager cleanup is worthwhile, but the migration needs to be coordinated across three places:
+
+1. The project manifest and lockfiles.
+2. The GitHub Actions workflows.
+3. The local Podman development environment.
+
+The current state is inconsistent:
+
+| Area                | Current state                              |
+| ------------------- | ------------------------------------------ |
+| Local runtime       | Bun 1.4.5                                  |
+| Main lockfile       | `bun.lock`                                 |
+| Legacy Bun lockfile | `bun.lockb`                                |
+| npm lockfile        | `package-lock.json`                        |
+| GitHub Actions      | Node 20 and npm                            |
+| Project scripts     | A mixture of Bun, npm, and npx             |
+| Vercel              | Rewrites only; no package-manager commands |
+
+One important correction to the earlier diagnosis: `vercel.json` doesn't establish which package manager Vercel uses. We need to check the actual Vercel project build configuration before assuming it will follow the lockfile.
+
+### **There's one issue we need to address before changing anything**
+
+I compared the actual `package.json` and `package-lock.json` on `development`.
+
+The npm lockfile is missing several dependencies that are declared in `package.json`:
+
+- `@axe-core/playwright`
+- `@portabletext/react`
+- `@sanity/client`
+- `@sanity/image-url`
+- `react-helmet-async`
+- `@playwright/test`
+- `@testing-library/jest-dom`
+- `@testing-library/react`
+- `jsdom`
+- `vitest`
+
+That means the npm lockfile is already out of sync with the manifest. This is another reason not to preserve npm as a competing package manager. It also means we should not assume the existing `npm ci` workflow is healthy.
+
+### **The migration plan**
+
+I'd do this in four controlled stages, with a verification point after each.
+
+### **Stage 1 — Validate Bun's existing lockfile**
+
+Before editing files, verify that the existing `bun.lock` matches `package.json`.
+
+Run this inside the existing container:
+
+```
+podman exec lumetis-dev bun install --frozen-lockfile
+```
+
+This checks the lockfile without allowing Bun to rewrite it. It may install or validate dependencies in the container, but it should not modify the lockfile.
+
+If it fails, we'll resolve that first. If it succeeds, we have a sound foundation.
+
+### **Stage 2 — Standardize&#x20;**`package.json`
+
+Once the lockfile passes, update the project manifest:
+
+| Change               | Intended result                                            |
+| -------------------- | ---------------------------------------------------------- |
+| `packageManager`     | Declare `bun@1.4.5`                                        |
+| `test:e2e`           | Replace `npx` with Bun-compatible execution                |
+| `test:accessibility` | Same                                                       |
+| `test:seo`           | Same                                                       |
+| `test:performance`   | Same                                                       |
+| `test:lighthouse`    | Use Bun-compatible execution                               |
+| `test:all`           | Replace `npm run` with `bun run`                           |
+| `cms:local`          | Replace `npx decap-server` with a reproducible Bun command |
+
+We also need to make `decap-server` an explicit development dependency. Your successful `bunx decap-server --help` test proves Bun can download and execute it, but it doesn't make it a declared project dependency. A developer cloning the repository should not have to rely on an implicit package download.
+
+### **Stage 3 — Migrate GitHub Actions**
+
+Both workflows currently use `actions/setup-node`, npm caching, and `npm ci`.
+
+We'll change them to:
+
+- Install the declared Bun version.
+- Use Bun's lockfile.
+- Run `bun install --frozen-lockfile`.
+- Run the existing test and build scripts through Bun.
+- Install Playwright browsers as required.
+- Keep existing workflow triggers and reporting behavior.
+
+**We will not change the workflow triggers.** Both workflows currently target production `main`; we can modify their definitions on `development` without changing when production workflows run.
+
+### **Stage 4 — Remove obsolete lockfiles**
+
+Only after Bun installation and CI validation:
+
+- Remove `package-lock.json`.
+- Remove `bun.lockb`.
+- Retain `bun.lock`.
+- Retain `package.json`.
+
+Then run the local validation suite and inspect the final Git diff.
+
+### **Let's start with Stage 1**
+
+No repository changes yet
+
+Run:
+
+```
+podman exec lumetis-dev bun install --frozen-lockfile
+```
+
+Paste the complete output, especially any errors.
+
+I suggest we work in small, verifiable changes rather than editing all four areas at once. That gives us a clear cause if something fails, and it keeps the existing website environment intact while we standardize it.
+
+## Me:
+
+1. We're not using Vercel anymore, so I don't think having Vercel in the repo any more serves us.
+2. The `NPM` lockfile is missing several dependencies that are declared in the `package.json` is the exact reason we started down this path, because we're not using `NPM`; we're using `Bun`, correct?
+
+## ChatGPT:
+
+Yes to both. And your second point is exactly right. We should distinguish between an existing inconsistency and a problem we actually need to solve.
+
+### **1. Vercel should be removed if we're no longer using it**
+
+Agreed. If Lumetis has moved away from Vercel, keeping Vercel-specific configuration in the repository serves no purpose.
+
+The obvious candidate is `vercel.json`, but we should audit the entire repository for Vercel references before removing anything:
+
+- `vercel.json`
+- Vercel deployment configuration and scripts
+- Vercel-specific environment variables
+- Vercel references in documentation and workflows
+- Vercel-specific redirects, rewrites, or headers
+
+We should preserve any behavior that the website still depends on. Removing a hosting configuration must not accidentally remove application routing or other functionality.
+
+### **2. The npm lockfile discrepancy is not a reason to repair npm**
+
+Correct.
+
+We're standardizing on Bun. The fact that `package-lock.json` is missing dependencies declared in `package.json` is precisely why it should no longer be treated as authoritative.
+
+We don't need to synchronize two package managers. We need to establish that Bun's lockfile is correct and then retire npm's.
+
+### **Revised plan**
+
+I'd adjust the sequence slightly:
+
+| Stage | Work                                                  |
+| ----- | ----------------------------------------------------- |
+| 1     | Validate `bun.lock` against `package.json`            |
+| 2     | Standardize scripts and declare Bun 1.4.5             |
+| 3     | Remove npm-specific lockfile and legacy Bun lockfile  |
+| 4     | Migrate GitHub Actions to Bun                         |
+| 5     | Audit and remove obsolete Vercel configuration        |
+| 6     | Verify the complete development environment and build |
+
+One additional point: we should inspect the Netlify configuration too, since Netlify is the hosting/authentication platform we've been using for Lumetis. We don't want to remove configuration that still supports Decap CMS or deployment.
+
+### **First, let's validate Bun**
+
+Run:
+
+```
+podman exec lumetis-dev bun install --frozen-lockfile
+```
+
+That tests the actual package manager and authoritative lockfile without updating either.
+
+Once that succeeds, we'll move forward with the cleanup. No need to spend time repairing npm when npm is no longer part of the intended toolchain.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev bun install --frozen-lockfile
+[0.02ms] ".env"
+bun install v1.4.5 (a7733435c)
+
+Checked 533 installs across 589 packages (no changes) [106.00ms]
+
+## ChatGPT:
+
+Good. That confirms `bun.lock` is consistent with `package.json` under Bun 1.4.5. The frozen install completed successfully and made no dependency or lockfile changes.
+
+So we can treat **Bun as the authoritative package manager**. There's no reason to repair `package-lock.json` or run npm to reconcile it.
+
+The next issue is not the lockfile; it's the tooling around it.
+
+I checked both GitHub Actions workflows on `development`. They still use Node 20, `npm ci`, and npm commands. The quality workflow also installs Playwright through `npx`, while Lighthouse installs its CLI globally through npm. Those need to move to Bun so CI uses the same package manager as your local environment.
+
+I also inspected `vercel.json`. It contains only three rewrite rules: `/admin`, `/admin/`, and the general SPA fallback to `/index.html`. There were no Vercel-specific package references in the files inspected. We should remove that file only after confirming the active Netlify hosting configuration provides the equivalent routing.
+
+Before changing the hosting configuration, run this from the repository root:
+
+```
+printf '%s\n' '=== Hosting and routing files ==='
+git ls-files | grep -Ei '(^|/)(netlify|vercel)|_redirects|_headers|redirect|rewrite' || true
+
+printf '%s\n' '=== Hosting references ==='
+git grep -niE 'vercel|netlify|_redirects|_headers' -- ':!package-lock.json' || true
+```
+
+That will tell us whether Netlify already has the routing rules Vercel was supplying, and whether any other Vercel references remain.
+
+After that, the cleanup is straightforward:
+
+1. Make Bun 1.4.5 explicit in `package.json`.
+2. Replace npm/npx commands in scripts and GitHub Actions.
+3. Add `decap-server` as an explicit development dependency rather than relying on `bunx` resolving it implicitly.
+4. Retire `package-lock.json` and `bun.lockb`, keeping `bun.lock`.
+5. Remove `vercel.json` once routing is accounted for.
+
+We have a verified clean Bun install. No need to revisit npm dependency synchronization.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ printf '%s\n' '=== Hosting and routing\
+&#x20;files ===' \
+git ls-files | grep -Ei '(^|/)(netlify|vercel)|\_redirects|\_headers|redirect|rewrite' || true \
+&#x20;\
+printf '%s\n' '=== Hosting references ===' \
+git grep -niE 'vercel|netlify|\_redirects|\_headers' -- ':!package-lock.json' || true \
+\=== Hosting and routing files === \
+**vercel**.json \
+\=== Hosting references === \
+docs/cms-migration-audit.md:91:- public/admin/config.yml currently defines GitHub backend ItsCDubb/lumetis-main, branch development, with **Netlify** au\
+th endpoint settings. \
+docs/cms-migration-audit.md:96:- CMS authentication is not solved until login, media upload, and GitHub commit/publish are tested end to end. Do not\
+&#x20;assume current **Netlify** OAuth works. \
+public/\_\_forms.html:11:      data-**netlify**="true" \
+public/\_\_forms.html:12:      **netlify**-honeypot="botcheck" \
+public/admin/config.yml:10:  base_url: [https://api.**netlify**.com](https://api.netlify.com) \
+public/admin/config.yml:12:  site_domain: cms.**netlify**.com \
+src/components/ContactForm.tsx:69:    // Validate every required field before sending anything to **Netlify**. \
+vercel.json:2:  "$schema": "[https://openapi.**vercel**.sh/**vercel**.json](https://openapi.vercel.sh/vercel.json)",\
+
+## ChatGPT:
+
+That gives us a useful distinction:
+
+- **Vercel:** `vercel.json` is the only tracked Vercel configuration found. No other Vercel references appeared in the search.
+- **Netlify CMS authentication:** `public/admin/config.yml` still points to Netlify's OAuth endpoint.
+- **Netlify Forms:** `public/__forms.html` has Netlify form attributes, and `ContactForm.tsx` explicitly references Netlify.
+- **Netlify routing:** No `netlify.toml`, `_redirects`, or `_headers` file appears in the tracked-file results.
+
+**I would not delete \`vercel.json yet.** Its SPA fallback may be doing real work in production. The local Vite development middleware doesn't prove that production hosting handles those routes.
+
+The important point is that Netlify is still part of the application, but we haven't verified that it currently replaces Vercel's routing behavior.
+
+Let's inspect the actual form implementation and admin entry point before changing hosting configuration:
+
+```
+printf '%s\n' '=== Netlify form markup ==='
+sed -n '1,100p' public/__forms.html
+
+printf '%s\n' '=== Contact form implementation ==='
+sed -n '1,180p' src/components/ContactForm.tsx
+
+printf '%s\n' '=== CMS admin files ==='
+find public/admin -maxdepth 2 -type f -print | sort
+```
+
+Then we can preserve the working behavior, replace the routing rules with Netlify equivalents if needed, and remove the obsolete Vercel file without introducing a production routing regression.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ printf '%s\n' '=== Netlify form markup ==='
+sed -n '1,100p' public/\_\_forms.html
+
+printf '%s\n' '=== Contact form implementation ==='
+sed -n '1,180p' src/components/ContactForm.tsx
+
+printf '%s\n' '=== CMS admin files ==='
+find public/admin -maxdepth 2 -type f -print | sort
+=== Netlify form markup ===
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lumetis Contact Form</title>
+  </head>
+  <body>
+    <form
+      name="contact"
+      method="POST"
+      data-netlify="true"
+      netlify-honeypot="botcheck"
+      hidden
+    >
+      <input type="hidden" name="form-name" value="contact" />
+      <input type="text" name="botcheck" />
+      <input type="text" name="full_name" />
+      <input type="email" name="email" />
+      <input type="text" name="company" />
+      <input type="tel" name="phone" />
+      <input type="text" name="help_topic" />
+      <textarea name="message"></textarea>
+      <input type="text" name="consent" />
+      <input type="text" name="subject" />
+    </form>
+  </body>
+</html>
+=== Contact form implementation ===
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+const HELP_OPTIONS = [
+"Operational Assessment",
+"AI Strategy & Roadmapping",
+"Workflow Automation",
+"AI Implementation & Integration",
+"AI-Enabled Product Development",
+"Training & Change Management",
+"Ongoing Optimization & Governance",
+"Not Sure Yet",
+];
+
+type Status = "idle" | "submitting" | "success" | "error";
+const DEFAULT_LABELS = {
+successTitle: "Thank you",
+successMessage: "Thanks for reaching out. Your message has been received, and Lumetis will follow up shortly.",
+fullName: "Full Name",
+businessEmail: "Business Email",
+companyName: "Company Name",
+phoneNumber: "Phone Number",
+helpQuestion: "What Do You Need Help With?",
+helpPlaceholder: "Select an option",
+message: "Message",
+consent: "I agree to be contacted by Lumetis regarding my inquiry.",
+errorMessage: "Something went wrong while sending your message. Please try again or email",
+supportEmail: "support@lumetis.io",
+submitLabel: "Send Message",
+submittingLabel: "Sending…",
+};
+type ContactFormProps = {
+labels?: Partial<typeof DEFAULT_LABELS>;
+helpOptions?: string[];
+};
+const ContactForm = ({ labels: customLabels, helpOptions = HELP_OPTIONS }: ContactFormProps) => {
+const labels = { ...DEFAULT_LABELS, ...customLabels };
+const [status, setStatus] = useState<Status>("idle");
+const [helpTopic, setHelpTopic] = useState("");
+const [consent, setConsent] = useState(false);
+
+const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+e.preventDefault();
+if (status === "submitting") return;
+
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+
+    // Honeypot: if filled, silently succeed without sending.
+    if ((formData.get("botcheck") as string)?.length) {
+      setStatus("success");
+      form.reset();
+      setHelpTopic("");
+      setConsent(false);
+      return;
+    }
+
+    // Validate every required field before sending anything to Netlify.
+    // Native fields cover name, email format, company, and message; the
+    // Radix controls are validated from their React state.
+    if (!form.checkValidity() || !helpTopic || !consent) {
+      form.reportValidity();
+      return;
+    }
+
+    // Radix UI controls are state-managed; set their values explicitly.
+    formData.set("form-name", "contact");
+    formData.set("help_topic", helpTopic);
+    formData.set("consent", consent ? "yes" : "");
+    formData.set("subject", "New Lumetis Website Inquiry");
+
+    const body = new URLSearchParams();
+    formData.forEach((value, key) => {
+      body.append(key, typeof value === "string" ? value : value.name);
+    });
+
+    setStatus("submitting");
+    try {
+      const res = await fetch("/__forms.html", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+      });
+
+      if (res.ok) {
+        setStatus("success");
+        form.reset();
+        setHelpTopic("");
+        setConsent(false);
+      } else {
+        setStatus("error");
+      }
+    } catch {
+      setStatus("error");
+    }
+
+};
+
+if (status === "success") {
+return (
+<div
+        role="status"
+        aria-live="polite"
+        className="rounded-lg border border-border bg-card p-8 text-center"
+      >
+<h3 className="text-2xl font-bold text-foreground mb-3">{labels.successTitle}</h3>
+<p className="text-muted-foreground text-lg">
+{labels.successMessage}
+</p>
+</div>
+);
+}
+
+const isSubmitting = status === "submitting";
+
+return (
+<form
+      name="contact"
+      method="POST"
+      onSubmit={handleSubmit}
+      noValidate
+      className="space-y-5 rounded-lg border border-border bg-card p-6 md:p-8"
+    >
+<input type="hidden" name="form-name" value="contact" />
+
+      {/* Honeypot */}
+      <input
+        type="checkbox"
+        name="botcheck"
+        tabIndex={-1}
+        autoComplete="off"
+        style={{ display: "none" }}
+        aria-hidden="true"
+      />
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="space-y-2">
+          <Label htmlFor="full_name">
+            {labels.fullName} <span className="text-brand">*</span>
+          </Label>
+          <Input
+            id="full_name"
+            name="full_name"
+            type="text"
+            required
+            autoComplete="name"
+            disabled={isSubmitting}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="email">
+            {labels.businessEmail} <span className="text-brand">*</span>
+          </Label>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+            disabled={isSubmitting}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="company">
+            {labels.companyName} <span className="text-brand">*</span>
+          </Label>
+          <Input
+            id="company"
+
+=== CMS admin files ===
+public/admin/config.yml
+public/admin/index.html
+
+## ChatGPT:
+
+This confirms Netlify is still an active hosting dependency, not just an old OAuth reference.
+
+The contact form is specifically built around Netlify Forms:
+
+- Netlify discovers the hidden form in `public/__forms.html` during deployment.
+- The React form submits URL-encoded data to `/__forms.html`.
+- The honeypot and form field names are part of that integration.
+
+**We should preserve all of that.** Nothing in the output suggests the contact form needs changing.
+
+### **Replacing Vercel routing**
+
+The Vercel file only provides routing. Netlify can handle the same routes through a `_redirects` file.
+
+The replacement would be:
+
+```
+
+/admin  /admin/index.html  200
+/admin/  /admin/index.html  200
+/*  /index.html  200
+
+```
+
+Place that at `public/_redirects`. Vite copies public assets into the production build, so Netlify receives the rules.
+
+The order matters: the two CMS routes must come before the general SPA fallback.
+
+Once the replacement is in place, `vercel.json` can be removed. This preserves the existing route behavior without retaining Vercel configuration.
+
+**Next, we should tackle the Bun migration**—package scripts, explicit Decap dependency, and both GitHub Actions workflows—without changing the existing workflow triggers or touching production `main`.
+
+## Me:
+
+Then let's tackle the migration
+
+## ChatGPT:
+
+Let's do it in the `development` checkout, with `main` untouched.
+
+We'll make the migration in controlled pieces so the lockfile is regenerated by Bun rather than edited by hand. First, let's make Decap's local backend a declared dependency. The earlier `bunx` test proved it can run, but it was resolving the package on demand.
+
+Run:
+
+```
+podman exec -it lumetis-dev bun add --dev decap-server
+```
+
+That should add the dependency to `package.json` and update `bun.lock`. It also gives us the exact version Bun resolves, rather than guessing or pinning an unverified version.
+
+Paste the output when it finishes. Then we'll update the scripts and both workflows to use Bun, followed by the Netlify routing replacement and removal of obsolete lockfiles and Vercel configuration. We'll verify each change before moving on.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec -it lumetis-dev bun add --\
+dev decap-server \
+[**0.02ms**] ".env" \
+**bun add** 1.4.5 (a7733435c) \
+&#x20;\
+installed **decap-server**@3.12.0 with binaries: \
+&#x20;\- **decap-server** \
+&#x20;\
+134 packages installed [**1.66s**]\
+
+## ChatGPT:
+
+`decap-server` is now installed explicitly at **3.12.0**. Good.
+
+One more dependency needs to be made explicit before the script cleanup: Lighthouse CI. The current workflow installs it globally at runtime, which is unnecessary and makes the build less reproducible.
+
+Run:
+
+```
+podman exec -it lumetis-dev bun add --dev @lhci/cli
+```
+
+Then we'll make the package scripts and workflows consistently use the locally locked Bun dependencies.We'll keep the existing GitHub Actions triggers exactly as they are. In particular, we won't change their `main` branch triggers; the changes will be committed only to `development`.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec -it lumetis-dev bun add --dev @lhci/cli
+[0.02ms] ".env"
+bun add v1.4.5 (a7733435c)
+
+installed @lhci/cli@0.17.0 with binaries:
+
+- lhci
+
+156 packages installed [5.45s]
+
+## ChatGPT:
+
+Both dependencies are now explicit and versioned in Bun's lockfile:
+
+- `decap-server` 3.12.0
+- `@lhci/cli` 0.17.0
+
+Now we'll standardize the scripts and CI. I'll preserve the existing workflow triggers, test stages, report uploads, retry logic, and propagation delay. The only intended change is how dependencies and commands are run.
+
+Run this from the repository root. It updates `package.json` and both workflows in one pass, with checks to catch unexpected script changes.
+
+```
+python3 <<'PY'
+import json
+from pathlib import Path
+
+package_path = Path("package.json")
+package = json.loads(package_path.read_text())
+
+package["packageManager"] = "bun@1.4.5"
+
+scripts = package["scripts"]
+
+replacements = {
+    "test:e2e": "playwright test --config=tests/playwright.config.ts tests/e2e/",
+    "test:accessibility": "playwright test --config=tests/playwright.config.ts tests/accessibility/",
+    "test:seo": "playwright test --config=tests/playwright.config.ts tests/seo/",
+    "test:performance": "playwright test --config=tests/playwright.config.ts tests/performance/",
+    "test:lighthouse": "lhci autorun",
+    "test:all": "bun run test && bun run test:e2e && bun run test:accessibility && bun run test:seo && bun run test:performance",
+    "cms:local": "decap-server --host 0.0.0.0",
+}
+
+for name, command in replacements.items():
+    if name not in scripts:
+        raise SystemExit(f"Missing expected script: {name}")
+    scripts[name] = command
+
+package_path.write_text(json.dumps(package, indent=2) + "\n")
+
+Path(".github/workflows/testing.yml").write_text("""name: Website Quality Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e-tests:
+    name: E2E, Accessibility & SEO Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        run: bunx playwright install --with-deps chromium webkit
+
+      - name: Build site
+        run: bun run build
+
+      - name: Run E2E tests
+        run: bun run test:e2e
+        env:
+          CI: true
+
+      - name: Run Accessibility tests
+        run: bun run test:accessibility
+        env:
+          CI: true
+
+      - name: Run SEO tests
+        run: bun run test:seo
+        env:
+          CI: true
+
+      - name: Upload test reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: reports/
+          retention-days: 30
+
+  lighthouse:
+    name: Lighthouse CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+
+      - name: Build site
+        run: bun run build
+
+      - name: Run Lighthouse CI
+        run: bun run test:lighthouse
+        env:
+          LHCI_BUILD_CONTEXT__CURRENT_HASH: \${{ github.sha }}
+
+      - name: Upload Lighthouse reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-reports
+          path: reports/lighthouse/
+          retention-days: 30
+""")
+
+Path(".github/workflows/verify-seo-urls.yml").write_text("""name: Verify Production SEO URLs
+
+# Runs scripts/verify-seo-urls.ts against https://lumetis.io to confirm that
+# robots.txt and sitemap.xml are reachable and that www → apex redirects
+# resolve correctly. Lovable publishes from the UI, so the closest trigger to
+# "after every production deploy" is:
+#   - push to main          (code that backs the next publish is now live in repo)
+#   - schedule (hourly)     (catches DNS/edge regressions even without a deploy)
+#   - workflow_dispatch     (run on demand right after clicking Publish)
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+jobs:
+  verify-seo-urls:
+    name: Verify robots.txt + sitemap.xml on lumetis.io
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+
+      # Give Lovable's edge a moment to propagate when this runs right after a push.
+      - name: Wait for edge propagation
+        if: github.event_name == 'push'
+        run: sleep 60
+
+      # Verify SEO URLs (retry up to 3x)
+      - name: Verify SEO URLs
+        run: |
+          for attempt in 1 2 3; do
+            echo "::group::Attempt $attempt"
+            if bun run verify:seo-urls; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "Attempt $attempt failed, retrying in 30s..."
+            sleep 30
+          done
+          echo "All 3 attempts failed."
+          exit 1
+""")
+
+print("Updated package.json and both GitHub Actions workflows.")
+PY
+```
+
+Then validate the edits and dependency lock:
+
+```
+printf '%s\n' '=== Remaining npm/npx references ==='
+git grep -niE '\bnpm\b|\bnpx\b' -- package.json .github/workflows || true
+
+printf '%s\n' '=== Package scripts and manager ==='
+grep -nE '"packageManager"|"test:|\"cms:local\"' package.json
+
+printf '%s\n' '=== Bun frozen install ==='
+podman exec lumetis-dev bun install --frozen-lockfile
+
+printf '%s\n' '=== Git changes ==='
+git status --short
+```
+
+One important detail: the workflows still have their original `main` triggers. This does not cause them to run against production merely because you edit the files on `development`; the changes take effect when the branch is merged or the workflow is otherwise run against that branch.
+
+Paste the validation output. We'll address any discrepancies before removing the old lockfiles and Vercel configuration.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ python3 <<'PY' \
+import json \
+from pathlib import Path \
+&#x20;\
+package_path = Path("package.json") \
+package = json.loads(package_path.read_text()) \
+&#x20;\
+package["packageManager"] = "bun@1.4.5" \
+&#x20;\
+scripts = package["scripts"] \
+&#x20;\
+replacements = { \
+&#x20;   "test:e2e": "playwright test --config=tests/playwright.config.ts tests/e2e/", \
+&#x20;   "test:accessibility": "playwright test --config=tests/playwright.config.ts tests/accessibility/", \
+&#x20;   "test:seo": "playwright test --config=tests/playwright.config.ts tests/seo/", \
+&#x20;   "test:performance": "playwright test --config=tests/playwright.config.ts tests/performance/", \
+&#x20;   "test:lighthouse": "lhci autorun", \
+&#x20;   "test:all": "bun run test && bun run test:e2e && bun run test:accessibility && bun run test:seo && bun run test:performance", \
+&#x20;   "cms:local": "decap-server --host 0.0.0.0", \
+} \
+&#x20;\
+for name, command in replacements.items(): \
+&#x20;   if name not in scripts: \
+&#x20;       raise SystemExit(f"Missing expected script: {name}") \
+&#x20;   scripts[name] = command \
+&#x20;\
+package_path.write_text(json.dumps(package, indent=2) + "\n") \
+&#x20;\
+Path(".github/workflows/testing.yml").write_text("""name: Website Quality Tests \
+&#x20;\
+on: \
+&#x20; push: \
+&#x20;   branches: [main] \
+&#x20; pull_request: \
+&#x20;   branches: [main] \
+&#x20; workflow_dispatch: \
+&#x20;\
+jobs: \
+&#x20; e2e-tests: \
+&#x20;   name: E2E, Accessibility & SEO Tests \
+&#x20;   runs-on: ubuntu-latest \
+&#x20;   steps: \
+&#x20;     - uses: actions/checkout@v4 \
+&#x20;\
+&#x20;     - uses: oven-sh/setup-bun@v2 \
+&#x20;       with: \
+&#x20;         bun-version: 1.4.5 \
+&#x20;\
+&#x20;     - run: bun install --frozen-lockfile \
+&#x20;\
+&#x20;     - name: Install Playwright browsers \
+&#x20;       run: bunx playwright install --with-deps chromium webkit \
+&#x20;\
+&#x20;     - name: Build site \
+&#x20;       run: bun run build \
+&#x20;\
+&#x20;     - name: Run E2E tests \
+&#x20;       run: bun run test:e2e \
+&#x20;       env: \
+&#x20;         CI: true \
+&#x20;\
+&#x20;     - name: Run Accessibility tests \
+&#x20;       run: bun run test:accessibility \
+&#x20;       env: \
+&#x20;         CI: true \
+&#x20;\
+&#x20;     - name: Run SEO tests \
+&#x20;       run: bun run test:seo \
+&#x20;       env: \
+&#x20;         CI: true \
+&#x20;\
+&#x20;     - name: Upload test reports \
+&#x20;       uses: actions/upload-artifact@v4 \
+&#x20;       if: always() \
+&#x20;       with: \
+&#x20;         name: test-reports \
+&#x20;         path: reports/ \
+&#x20;         retention-days: 30 \
+&#x20;\
+&#x20; lighthouse: \
+&#x20;   name: Lighthouse CI \
+&#x20;   runs-on: ubuntu-latest \
+&#x20;   steps: \
+&#x20;     - uses: actions/checkout@v4 \
+&#x20;\
+&#x20;     - uses: oven-sh/setup-bun@v2 \
+&#x20;       with: \
+&#x20;         bun-version: 1.4.5 \
+&#x20;\
+&#x20;     - run: bun install --frozen-lockfile \
+&#x20;\
+&#x20;     - name: Build site \
+&#x20;       run: bun run build \
+&#x20;\
+&#x20;     - name: Run Lighthouse CI \
+&#x20;       run: bun run test:lighthouse \
+&#x20;       env: \
+&#x20;         LHCI_BUILD_CONTEXT\_\_CURRENT_HASH: \\${{ github.sha }} \
+&#x20;\
+&#x20;     - name: Upload Lighthouse reports \
+&#x20;       uses: actions/upload-artifact@v4 \
+&#x20;       if: always() \
+&#x20;       with: \
+&#x20;         name: lighthouse-reports \
+&#x20;         path: reports/lighthouse/ \
+&#x20;         retention-days: 30 \
+""") \
+&#x20;\
+Path(".github/workflows/verify-seo-urls.yml").write_text("""name: Verify Production SEO URLs \
+&#x20;\
+\# Runs scripts/verify-seo-urls.ts against [https://lumetis.io](https://lumetis.io) to confirm that \
+\# robots.txt and sitemap.xml are reachable and that www → apex redirects \
+\# resolve correctly. Lovable publishes from the UI, so the closest trigger to \
+\# "after every production deploy" is: \
+\#   - push to main          (code that backs the next publish is now live in repo) \
+\#   - schedule (hourly)     (catches DNS/edge regressions even without a deploy) \
+\#   - workflow_dispatch     (run on demand right after clicking Publish) \
+&#x20;\
+on: \
+&#x20; push: \
+&#x20;   branches: [main] \
+&#x20; schedule: \
+&#x20;   - cron: "0 \* \* \* \*" \
+&#x20; workflow_dispatch: \
+&#x20;\
+jobs: \
+&#x20; verify-seo-urls: \
+&#x20;   name: Verify robots.txt + sitemap.xml on lumetis.io \
+&#x20;   runs-on: ubuntu-latest \
+&#x20;   steps: \
+&#x20;     - uses: actions/checkout@v4 \
+&#x20;\
+&#x20;     - uses: oven-sh/setup-bun@v2 \
+&#x20;       with: \
+&#x20;         bun-version: 1.4.5 \
+&#x20;\
+&#x20;     - run: bun install --frozen-lockfile \
+&#x20;\
+&#x20;     # Give Lovable's edge a moment to propagate when this runs right after a push. \
+&#x20;     - name: Wait for edge propagation \
+&#x20;       if: github.event_name == 'push' \
+&#x20;       run: sleep 60 \
+&#x20;\
+&#x20;     # Verify SEO URLs (retry up to 3x) \
+&#x20;     - name: Verify SEO URLs \
+&#x20;       run: | \
+&#x20;         for attempt in 1 2 3; do \
+&#x20;           echo "::group::Attempt $attempt" \
+&#x20;           if bun run verify:seo-urls; then \
+&#x20;             echo "::endgroup::" \
+&#x20;             exit 0 \
+&#x20;           fi \
+&#x20;           echo "::endgroup::" \
+&#x20;           echo "Attempt $attempt failed, retrying in 30s..." \
+&#x20;           sleep 30 \
+&#x20;         done \
+&#x20;         echo "All 3 attempts failed." \
+&#x20;         exit 1 \
+""") \
+&#x20;\
+print("Updated package.json and both GitHub Actions workflows.") \
+PY \
+\<stdin>:97: SyntaxWarning: "\\$" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\\\$"? A raw string is also \
+an option. \
+Updated package.json and both GitHub Actions workflows. \
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ printf '%s\n' '=== Remaining npm/npx r\
+eferences ===' \
+git grep -niE '\bnpm\b|\bnpx\b' -- package.json .github/workflows || true \
+&#x20;\
+printf '%s\n' '=== Package scripts and manager ===' \
+grep -nE '"packageManager"|"test:|\\"cms:local\\"' package.json \
+&#x20;\
+printf '%s\n' '=== Bun frozen install ===' \
+podman exec lumetis-dev bun install --frozen-lockfile \
+&#x20;\
+printf '%s\n' '=== Git changes ===' \
+git status --short \
+\=== Remaining npm/npx references === \
+\=== Package scripts and manager === \
+grep: warning: stray \ before " \
+grep: warning: stray \ before " \
+15:    **"test:**&#x77;atch": "vitest", \
+16:    **"test:**&#x65;2e": "playwright test --config=tests/playwright.config.ts tests/e2e/", \
+17:    **"test:**&#x61;ccessibility": "playwright test --config=tests/playwright.config.ts tests/accessibility/", \
+18:    **"test:**&#x73;eo": "playwright test --config=tests/playwright.config.ts tests/seo/", \
+19:    **"test:**&#x70;erformance": "playwright test --config=tests/playwright.config.ts tests/performance/", \
+20:    **"test:**&#x6C;ighthouse": "lhci autorun", \
+22:    **"test:**&#x61;ll": "bun run test && bun run test:e2e && bun run test:accessibility && bun run test:seo && bun run test:performance", \
+23:    **"cms:local"**: "decap-server --host 0.0.0.0", \
+108:  **"packageManager"**: "bun@1.4.5" \
+\=== Bun frozen install === \
+[0.02ms] ".env" \
+bun install v1.4.5 (a7733435c) \
+&#x20;\
+Checked 833 installs across 853 packages (no changes) [16.00ms] \
+\=== Git changes === \
+&#x20;M .github/workflows/testing.yml \
+&#x20;M .github/workflows/verify-seo-urls.yml \
+&#x20;M bun.lock \
+&#x20;M package.json\
+
+## ChatGPT:
+
+The migration edits were applied, and the important check passed:
+
+Bun lockfile verified
+
+```
+Checked 833 installs across 853 packages (no changes)
+```
+
+That confirms `package.json` and `bun.lock` are consistent after adding Decap Server and Lighthouse CI.
+
+There is one thing I want to verify before moving on: your terminal output appears to have HTML-escaped some characters when pasted into the chat. The Python script completed, but I don't want to assume the workflow YAML is valid just because the files were written.
+
+Run these checks:
+
+```
+printf '%s\n' '=== package.json ==='
+cat package.json
+
+printf '%s\n' '=== testing workflow ==='
+cat .github/workflows/testing.yml
+
+printf '%s\n' '=== SEO workflow ==='
+cat .github/workflows/verify-seo-urls.yml
+
+printf '%s\n' '=== YAML parser availability ==='
+podman exec lumetis-dev bun -e '
+for (const name of ["yaml", "js-yaml"]) {
+  try {
+    console.log(name + ": " + require.resolve(name));
+  } catch {}
+}
+'
+```
+
+I also noticed the `git status` output doesn't show `bun.lockb` or `package-lock.json` as modified, which is expected. We haven't removed either yet.
+
+Once the files are verified, we'll:
+
+1. Remove the obsolete npm and legacy Bun lockfiles.
+2. Remove `vercel.json` and add Netlify redirects.
+3. Verify the resulting configuration before moving into CMS functionality.
+
+No production changes have been made.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ printf '%s\n' '=== package.json ==='
+cat package.json
+
+printf '%s\n' '=== testing workflow ==='
+cat .github/workflows/testing.yml
+
+printf '%s\n' '=== SEO workflow ==='
+cat .github/workflows/verify-seo-urls.yml
+
+printf '%s\n' '=== YAML parser availability ==='
+podman exec lumetis-dev bun -e '
+for (const name of ["yaml", "js-yaml"]) {
+try {
+console.log(name + ": " + require.resolve(name));
+} catch {}
+}
+'
+=== package.json ===
+{
+"name": "vite_react_shadcn_ts",
+"private": true,
+"version": "0.0.0",
+"type": "module",
+"scripts": {
+"predev": "bunx tsx scripts/generate-sitemap.ts && bunx tsx scripts/generate-robots.ts && bunx tsx scripts/validate-sitemap.ts",
+"dev": "vite",
+"prebuild": "bunx tsx scripts/generate-sitemap.ts && bunx tsx scripts/generate-robots.ts && bunx tsx scripts/validate-sitemap.ts",
+"build": "vite build",
+"build:dev": "bunx tsx scripts/generate-sitemap.ts && bunx tsx scripts/generate-robots.ts && bunx tsx scripts/validate-sitemap.ts && vite build --mode development",
+"lint": "eslint .",
+"preview": "vite preview",
+"test": "vitest run",
+"test:watch": "vitest",
+"test:e2e": "playwright test --config=tests/playwright.config.ts tests/e2e/",
+"test:accessibility": "playwright test --config=tests/playwright.config.ts tests/accessibility/",
+"test:seo": "playwright test --config=tests/playwright.config.ts tests/seo/",
+"test:performance": "playwright test --config=tests/playwright.config.ts tests/performance/",
+"test:lighthouse": "lhci autorun",
+"verify:seo-urls": "bunx tsx scripts/verify-seo-urls.ts",
+"test:all": "bun run test && bun run test:e2e && bun run test:accessibility && bun run test:seo && bun run test:performance",
+"cms:local": "decap-server --host 0.0.0.0",
+"postbuild": "bunx tsx scripts/generate-route-html.ts"
+},
+"dependencies": {
+"@axe-core/playwright": "^4.11.1",
+"@hookform/resolvers": "^3.10.0",
+"@portabletext/react": "^6.0.3",
+"@radix-ui/react-accordion": "^1.2.11",
+"@radix-ui/react-alert-dialog": "^1.1.14",
+"@radix-ui/react-aspect-ratio": "^1.1.7",
+"@radix-ui/react-avatar": "^1.1.10",
+"@radix-ui/react-checkbox": "^1.3.2",
+"@radix-ui/react-collapsible": "^1.1.11",
+"@radix-ui/react-context-menu": "^2.2.15",
+"@radix-ui/react-dialog": "^1.1.14",
+"@radix-ui/react-dropdown-menu": "^2.1.15",
+"@radix-ui/react-hover-card": "^1.1.14",
+"@radix-ui/react-label": "^2.1.7",
+"@radix-ui/react-menubar": "^1.1.15",
+"@radix-ui/react-navigation-menu": "^1.2.13",
+"@radix-ui/react-popover": "^1.1.14",
+"@radix-ui/react-progress": "^1.1.7",
+"@radix-ui/react-radio-group": "^1.3.7",
+"@radix-ui/react-scroll-area": "^1.2.9",
+"@radix-ui/react-select": "^2.2.5",
+"@radix-ui/react-separator": "^1.1.7",
+"@radix-ui/react-slider": "^1.3.5",
+"@radix-ui/react-slot": "^1.2.3",
+"@radix-ui/react-switch": "^1.2.5",
+"@radix-ui/react-tabs": "^1.1.12",
+"@radix-ui/react-toast": "^1.2.14",
+"@radix-ui/react-toggle": "^1.1.9",
+"@radix-ui/react-toggle-group": "^1.1.10",
+"@radix-ui/react-tooltip": "^1.2.7",
+"@sanity/client": "^7.21.0",
+"@sanity/image-url": "^2.1.1",
+"@tanstack/react-query": "^5.83.0",
+"class-variance-authority": "^0.7.1",
+"clsx": "^2.1.1",
+"cmdk": "^1.1.1",
+"date-fns": "^3.6.0",
+"embla-carousel-react": "^8.6.0",
+"input-otp": "^1.4.2",
+"lucide-react": "^0.462.0",
+"next-themes": "^0.3.0",
+"react": "^18.3.1",
+"react-day-picker": "^8.10.1",
+"react-dom": "^18.3.1",
+"react-helmet-async": "^3.0.0",
+"react-hook-form": "^7.61.1",
+"react-resizable-panels": "^2.1.9",
+"react-router-dom": "^6.30.1",
+"recharts": "^2.15.4",
+"sonner": "^1.7.4",
+"tailwind-merge": "^2.6.0",
+"tailwindcss-animate": "^1.0.7",
+"vaul": "^0.9.9",
+"zod": "^3.25.76"
+},
+"devDependencies": {
+"@eslint/js": "^9.32.0",
+"@lhci/cli": "^0.17.0",
+"@playwright/test": "^1.57.0",
+"@tailwindcss/typography": "^0.5.16",
+"@testing-library/jest-dom": "^6.6.0",
+"@testing-library/react": "^16.0.0",
+"@types/node": "^22.16.5",
+"@types/react": "^18.3.23",
+"@types/react-dom": "^18.3.7",
+"@vitejs/plugin-react-swc": "^3.11.0",
+"autoprefixer": "^10.4.21",
+"decap-server": "^3.12.0",
+"eslint": "^9.32.0",
+"eslint-plugin-react-hooks": "^5.2.0",
+"eslint-plugin-react-refresh": "^0.4.20",
+"globals": "^15.15.0",
+"jsdom": "^20.0.3",
+"lovable-tagger": "^1.1.13",
+"postcss": "^8.5.6",
+"tailwindcss": "^3.4.17",
+"typescript": "^5.8.3",
+"typescript-eslint": "^8.38.0",
+"vite": "^5.4.19",
+"vitest": "^3.2.4"
+},
+"packageManager": "bun@1.4.5"
+}
+=== testing workflow ===
+name: Website Quality Tests
+
+on:
+push:
+branches: [main]
+pull_request:
+branches: [main]
+workflow_dispatch:
+
+jobs:
+e2e-tests:
+name: E2E, Accessibility & SEO Tests
+runs-on: ubuntu-latest
+steps: - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        run: bunx playwright install --with-deps chromium webkit
+
+      - name: Build site
+        run: bun run build
+
+      - name: Run E2E tests
+        run: bun run test:e2e
+        env:
+          CI: true
+
+      - name: Run Accessibility tests
+        run: bun run test:accessibility
+        env:
+          CI: true
+
+      - name: Run SEO tests
+        run: bun run test:seo
+        env:
+          CI: true
+
+      - name: Upload test reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: reports/
+          retention-days: 30
+
+lighthouse:
+name: Lighthouse CI
+runs-on: ubuntu-latest
+steps: - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+
+      - name: Build site
+        run: bun run build
+
+      - name: Run Lighthouse CI
+        run: bun run test:lighthouse
+        env:
+          LHCI_BUILD_CONTEXT__CURRENT_HASH: \${{ github.sha }}
+
+      - name: Upload Lighthouse reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-reports
+          path: reports/lighthouse/
+          retention-days: 30
+
+=== SEO workflow ===
+name: Verify Production SEO URLs
+
+# Runs scripts/verify-seo-urls.ts against https://lumetis.io to confirm that
+
+# robots.txt and sitemap.xml are reachable and that www → apex redirects
+
+# resolve correctly. Lovable publishes from the UI, so the closest trigger to
+
+# "after every production deploy" is:
+
+# - push to main (code that backs the next publish is now live in repo)
+
+# - schedule (hourly) (catches DNS/edge regressions even without a deploy)
+
+# - workflow_dispatch (run on demand right after clicking Publish)
+
+on:
+push:
+branches: [main]
+schedule: - cron: "0 \* \* \* \*"
+workflow_dispatch:
+
+jobs:
+verify-seo-urls:
+name: Verify robots.txt + sitemap.xml on lumetis.io
+runs-on: ubuntu-latest
+steps: - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+
+      # Give Lovable's edge a moment to propagate when this runs right after a push.
+      - name: Wait for edge propagation
+        if: github.event_name == 'push'
+        run: sleep 60
+
+      # Verify SEO URLs (retry up to 3x)
+      - name: Verify SEO URLs
+        run: |
+          for attempt in 1 2 3; do
+            echo "::group::Attempt $attempt"
+            if bun run verify:seo-urls; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "Attempt $attempt failed, retrying in 30s..."
+            sleep 30
+          done
+          echo "All 3 attempts failed."
+          exit 1
+
+=== YAML parser availability ===
+yaml: /workspace/node_modules/yaml/dist/index.js
+js-yaml: /workspace/node_modules/js-yaml/dist/js-yaml.cjs.js
+
+## ChatGPT:
+
+The files are structurally correct, and `package.json` is valid. The workflow triggers and job structure are also intact.
+
+I found **one actual defect** in `testing.yml`:
+
+```
+LHCI_BUILD_CONTEXT__CURRENT_HASH: \${{ github.sha }}
+```
+
+The backslash was accidentally retained by Python's string escaping. GitHub Actions needs the expression without it:
+
+```
+LHCI_BUILD_CONTEXT__CURRENT_HASH: ${{ github.sha }}
+```
+
+Fix that single line:
+
+```
+sed -i 's/\\${{ github.sha }}/${{ github.sha }}/' .github/workflows/testing.yml
+```
+
+Then parse both workflow files and verify the expression:
+
+```
+podman exec lumetis-dev bun -e '
+const fs = require("fs");
+const YAML = require("yaml");
+
+for (const file of [
+  ".github/workflows/testing.yml",
+  ".github/workflows/verify-seo-urls.yml"
+]) {
+  const data = YAML.parse(fs.readFileSync(file, "utf8"));
+  console.log(`${file}: YAML valid`);
+  console.log(`  Jobs: ${Object.keys(data.jobs).join(", ")}`);
+}
+
+const testing = fs.readFileSync(".github/workflows/testing.yml", "utf8");
+if (!testing.includes("${{ github.sha }}")) {
+  throw new Error("GitHub SHA expression is incorrect");
+}
+console.log("GitHub Actions expression: valid");
+'
+```
+
+One other point: the `bunx tsx` commands remain unchanged. That's intentional for now; we haven't established a need to add another direct dependency.
+
+Once this passes, we can clean up the obsolete lockfiles and replace the Vercel routing configuration.
