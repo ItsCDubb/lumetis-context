@@ -11652,3 +11652,33 @@ Let's stop here for today. **Nothing else needs to be inspected, copied, restart
 We've at least established that the local development environment is running and that the Netlify callback is returning an authentication error before Decap receives the result. That gives us a starting point next time, rather than making you repeat everything.
 
 Get some rest. We'll leave it here.
+
+## Me:
+
+Please update Current State to reflect what we've done & what the next steps are. Also, today is the 11th, not the 12th
+
+## ChatGPT:
+
+Updated and committed `Context-Lumetis-Main.md` in `ItsCDubb/lumetis-context`, on `main`.
+
+**The date is corrected to December 11, 2026** throughout the Current State section.
+
+The update records:
+
+- Steps 1 and 2 completed: repository verification and starting the existing Podman container.
+- The actual Netlify callback error and its HTML response.
+- Both sets of response headers.
+- The confirmed popup opener and cross-origin isolation results.
+- The fact that the authentication root cause remains unresolved.
+- The next diagnostic steps, without repeating work already completed.
+- The instruction not to change configuration without evidence.
+
+The historical conversation was preserved.
+
+Committed
+
+`930504b`
+
+[View the updated Current State](https://github.com/ItsCDubb/lumetis-context/blob/main/Context-Lumetis-Main.md?utm_source=chatgpt.com)
+
+Nothing was changed in `lumetis-main`.
