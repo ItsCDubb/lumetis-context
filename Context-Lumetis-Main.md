@@ -13719,6 +13719,7 @@ if (status === "submitting") return;
 
 if (status === "success") {
 return (
+
 <div
         role="status"
         aria-live="polite"
@@ -13735,6 +13736,7 @@ return (
 const isSubmitting = status === "submitting";
 
 return (
+
 <form
       name="contact"
       method="POST"
@@ -14647,3 +14649,690 @@ console.log("GitHub Actions expression: valid");
 One other point: the `bunx tsx` commands remain unchanged. That's intentional for now; we haven't established a need to add another direct dependency.
 
 Once this passes, we can clean up the obsolete lockfiles and replace the Vercel routing configuration.
+
+## Me:
+
+1. Please read the updated `Context-Lumetis-Main` on the `ItsCDubb/lumetis-context` repo, where we're doing the work for the Lumetis website is in the `ItsCDubb/lumetis-main` repo on the `development` branch so we don't trigger the production build that looks at `main`
+2. Here are the results of your Konsole commands
+   1. podman exec lumetis-dev bun -e '\
+      const fs = require("fs");\
+      const YAML = require("yaml");\
+      \
+      for (const file of [\
+      &#x20; ".github/workflows/testing.yml",\
+      &#x20; ".github/workflows/verify-seo-urls.yml"\
+      ]) {\
+      &#x20; const data = YAML.parse(fs.readFileSync(file, "utf8"));\
+      &#x20; console.log(\`${file}: YAML valid\`);\
+      &#x20; console.log(\`  Jobs: ${Object.keys(data.jobs).join(", ")}\`);\
+      }\
+      \
+      const testing = fs.readFileSync(".github/workflows/testing.yml", "utf8");\
+      if (!testing.includes("${{ github.sha }}")) {\
+      &#x20; throw new Error("GitHub SHA expression is incorrect");\
+      }\
+      console.log("GitHub Actions expression: valid");\
+      '
+
+## ChatGPT:
+
+I've read `Context-Lumetis-Main.md` from `ItsCDubb/lumetis-context`**, branch**`main`. Its latest recorded update is December 11, 2026.
+
+The context confirms the working boundaries:
+
+- **Website repository:** `ItsCDubb/lumetis-main`
+- **Working branch:** `development`
+- **Production branch:** `main` — leave it untouched.
+- The existing `lumetis-dev` container should be reused, not recreated without a demonstrated need.
+- The Decap/Netlify authentication failure remains unresolved. Its root cause has not been established.
+- Previously completed authentication diagnostics should not be repeated without a reason.
+- No speculative OAuth, networking, CMS-authentication, or container changes.
+
+I'll follow those boundaries. Our current package and workflow migration stays on `development`; I won't push or merge anything into `main`.
+
+### **The Konsole results**
+
+I see an important distinction in what you pasted: **you included the YAML parser command, but not its output.**
+
+However, the preceding `cat` output already reveals a problem. The workflow files appear to have lost YAML indentation and line breaks. For example, `push:` is no longer nested under `on:`, and the first `steps` entry appears on the same line as `steps:`. The Lighthouse expression also still has a backslash before `${{ github.sha }}`.
+
+So I need to correct something I said earlier: we have not established that the workflows are valid. The successful frozen Bun install verifies the dependency lockfile, not the workflow files.
+
+**Let's stop before deleting lockfiles or changing hosting configuration.** First, please paste the actual output from the YAML parser command. That will establish exactly what the parser sees, and then we'll repair the workflow files cleanly rather than layering another workaround over them.
+
+## Me:
+
+Ok, there was nothing in that first command, I sent you everything I see in Konsole
+
+## ChatGPT:
+
+Got it. Then the command produced no output in Konsole. You didn't leave anything out.
+
+That means we haven't confirmed whether the YAML parser ran successfully. Let's not spend more time troubleshooting that command.
+
+I also want to correct my earlier assessment: the `cat` output shows the files with normal indentation and line breaks. My concern that the YAML formatting had been flattened was incorrect.
+
+Let's run a simpler check that doesn't depend on the parser:
+
+```
+podman exec lumetis-dev bun -e 'console.log("Bun execution works")'
+```
+
+If that prints `Bun execution works`, we'll know the execution path works and can isolate the YAML check from there.
+
+And we'll keep everything on `development`. No changes to `main`.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev bun -e 'console.log("Bun execution works")'
+Bun execution works
+
+## ChatGPT:
+
+Good. Bun execution inside `lumetis-dev` is working. That rules out a general problem with `bun -e` or command execution in the container.
+
+The YAML parser command should therefore be testable. Let's run it again, with explicit output for each file and the GitHub expression check.
+
+Run this exactly from Konsole:
+
+```
+podman exec lumetis-dev bun -e '
+const fs = require("fs");
+const YAML = require("yaml");
+
+for (const file of [
+  ".github/workflows/testing.yml",
+  ".github/workflows/verify-seo-urls.yml"
+]) {
+  console.log(`Checking: ${file}`);
+  const data = YAML.parse(fs.readFileSync(file, "utf8"));
+  console.log(`  YAML: valid`);
+  console.log(`  Jobs: ${Object.keys(data.jobs ?? {}).join(", ")}`);
+}
+
+const testing = fs.readFileSync(".github/workflows/testing.yml", "utf8");
+console.log(
+  "GitHub SHA expression:",
+  testing.includes("${{ github.sha }}") ? "present" : "MISSING OR ESCAPED"
+);
+'
+```
+
+This is read-only. It won't build, deploy, or trigger a workflow. Send me the complete output, and we'll address only what it actually identifies.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev bun -e '
+const fs = require("fs");
+const YAML = require("yaml");
+
+for (const file of [
+".github/workflows/testing.yml",
+".github/workflows/verify-seo-urls.yml"
+]) {
+console.log(`Checking: ${file}`);
+const data = YAML.parse(fs.readFileSync(file, "utf8"));
+console.log(`  YAML: valid`);
+console.log(`  Jobs: ${Object.keys(data.jobs ?? {}).join(", ")}`);
+}
+
+const testing = fs.readFileSync(".github/workflows/testing.yml", "utf8");
+console.log(
+"GitHub SHA expression:",
+testing.includes("${{ github.sha }}") ? "present" : "MISSING OR ESCAPED"
+);
+'
+Checking: .github/workflows/testing.yml
+  YAML: valid
+  Jobs: e2e-tests, lighthouse
+Checking: .github/workflows/verify-seo-urls.yml
+  YAML: valid
+  Jobs: verify-seo-urls
+GitHub SHA expression: present
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$
+
+## ChatGPT:
+
+Excellent. Both workflow files parse successfully, and the GitHub SHA expression is present.
+
+**Verified results:**
+
+| Check                              | Result                    |
+| ---------------------------------- | ------------------------- |
+| Bun execution in container         | Pass                      |
+| `testing.yml` YAML parsing         | Pass                      |
+| `verify-seo-urls.yml` YAML parsing | Pass                      |
+| E2E workflow jobs detected         | `e2e-tests`, `lighthouse` |
+| SEO verification job detected      | `verify-seo-urls`         |
+| GitHub SHA expression              | Present                   |
+
+One distinction: YAML parsing confirms syntax, not whether GitHub Actions will execute every step successfully. We haven't run the workflows.
+
+### **Next: remove obsolete package-manager files**
+
+The Bun frozen-lockfile install already succeeded, so the old npm lockfile and legacy Bun binary lockfile can now be removed. Keep `bun.lock`.
+
+From the repository root:
+
+```
+rm package-lock.json bun.lockb
+
+git status --short
+```
+
+This only removes those two files from the working tree on `development`. It does not commit, push, or touch `main`.
+
+Send me the `git status --short` output so we can verify the exact changes before proceeding.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ rm package-lock.json bun.lockb
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ git status --short
+M .github/workflows/testing.yml
+M .github/workflows/verify-seo-urls.yml
+M bun.lock
+D bun.lockb
+D package-lock.json
+M package.json
+
+## ChatGPT:
+
+That is exactly the expected working-tree state.
+
+**Verified changes on**`development`**:**
+
+| File                                    | Status   |
+| --------------------------------------- | -------- |
+| `.github/workflows/testing.yml`         | Modified |
+| `.github/workflows/verify-seo-urls.yml` | Modified |
+| `bun.lock`                              | Modified |
+| `bun.lockb`                             | Deleted  |
+| `package-lock.json`                     | Deleted  |
+| `package.json`                          | Modified |
+
+No unexpected files appear in the status output.
+
+### **Next: verify the dependency installation**
+
+Before moving on, let's confirm the project still installs cleanly using only the authoritative Bun lockfile.
+
+Run:
+
+```
+podman exec lumetis-dev bun install --frozen-lockfile
+```
+
+This should make no lockfile changes. If it succeeds, we'll have verified the package manifest and Bun lockfile are consistent after removing the obsolete lockfiles.
+
+Still no build, deployment, commit, or push.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev bun install --frozen-lockfile
+[0.04ms] ".env"
+bun install v1.4.5 (a7733435c)
+
+Checked 833 installs across 853 packages (no changes) [34.00ms]
+
+## ChatGPT:
+
+Verified
+
+The frozen-lockfile installation succeeded.
+
+```
+bun install v1.4.5
+Checked 833 installs across 853 packages (no changes)
+```
+
+That confirms:
+
+- `package.json` and `bun.lock` are consistent.
+- Bun can resolve the installed dependencies.
+- No lockfile updates were needed.
+- Removing `package-lock.json` and `bun.lockb` did not break installation.
+
+### **Current migration checkpoint**
+
+The package-manager migration is now in a clean state:
+
+1. Bun 1.4.5 is authoritative.
+2. `bun.lock` is the sole lockfile.
+3. Decap Server and Lighthouse CI are explicit development dependencies.
+4. Package scripts use Bun-compatible commands.
+5. Both workflow files pass YAML parsing.
+6. Frozen-lockfile installation passes.
+
+**Next step:** inspect the final diff before running application tests. This lets us catch unintended changes while the scope is still limited.
+
+Run:
+
+```
+git diff --check
+git diff --stat
+git diff -- package.json .github/workflows/testing.yml .github/workflows/verify-seo-urls.yml
+```
+
+This is read-only. We'll review the changes before deciding whether to run tests. `main` remains untouched.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ git diff --check \
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ git diff --stat \
+&#x20;.github/workflows/testing.yml         |   30 +- \
+&#x20;.github/workflows/verify-seo-urls.yml |   12 +- \
+&#x20;bun.lock                              |  650 +++++++++- \
+&#x20;bun.lockb                             |  Bin 246885 -> 0 bytes \
+&#x20;package-lock.json                     | 6692 ----------------------------------------------------------------------------------------------------- \
+&#x20;package.json                          |   19 +- \
+&#x20;6 files changed, 656 insertions(+), 6747 deletions(-) \
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ git diff -- package.json .github/workf\
+lows/testing.yml .github/workflows/verify-seo-urls.yml \
+**diff --git a/.github/workflows/testing.yml b/.github/workflows/testing.yml** \
+**index 5ebab6f..ee45db7 100644** \
+**--- a/.github/workflows/testing.yml** \
+**+++ b/.github/workflows/testing.yml** \
+@@ -14,31 +14,30 @@ jobs: \
+&#x20;    steps: \
+&#x20;      - uses: actions/checkout@v4 \
+&#x20; \
+\-      - uses: actions/setup-node@v4 \
+\+      - uses: oven-sh/setup-bun@v2 \
+&#x20;        with: \
+\-          node-version: 20 \
+\-          cache: npm \
+\+          bun-version: 1.4.5 \
+&#x20; \
+\-      - run: npm ci \
+\+      - run: bun install --frozen-lockfile \
+&#x20; \
+&#x20;      - name: Install Playwright browsers \
+\-        run: npx playwright install --with-deps chromium webkit \
+\+        run: bunx playwright install --with-deps chromium webkit \
+&#x20; \
+&#x20;      - name: Build site \
+\-        run: npm run build \
+\+        run: bun run build \
+&#x20; \
+&#x20;      - name: Run E2E tests \
+\-        run: npm run test:e2e \
+\+        run: bun run test:e2e \
+&#x20;        env: \
+&#x20;          CI: true \
+&#x20; \
+&#x20;      - name: Run Accessibility tests \
+\-        run: npm run test:accessibility \
+\+        run: bun run test:accessibility \
+&#x20;        env: \
+&#x20;          CI: true \
+&#x20; \
+&#x20;      - name: Run SEO tests \
+\-        run: npm run test:seo \
+\+        run: bun run test:seo \
+&#x20;        env: \
+&#x20;          CI: true \
+&#x20; \
+@@ -56,20 +55,17 @@ jobs: \
+&#x20;    steps: \
+&#x20;      - uses: actions/checkout@v4 \
+&#x20; \
+\-      - uses: actions/setup-node@v4 \
+\+      - uses: oven-sh/setup-bun@v2 \
+&#x20;        with: \
+\-          node-version: 20 \
+\-          cache: npm \
+\+          bun-version: 1.4.5 \
+&#x20; \
+\-      - run: npm ci \
+\+      - run: bun install --frozen-lockfile \
+&#x20; \
+&#x20;      - name: Build site \
+\-        run: npm run build \
+\+        run: bun run build \
+&#x20; \
+&#x20;      - name: Run Lighthouse CI \
+\-        run: | \
+\-          npm install -g @lhci/cli \
+\-          lhci autorun \
+\+        run: bun run test:lighthouse \
+&#x20;        env: \
+&#x20;          LHCI_BUILD_CONTEXT\_\_CURRENT_HASH: ${{ github.sha }} \
+&#x20; \
+**diff --git a/.github/workflows/verify-seo-urls.yml b/.github/workflows/verify-seo-urls.yml** \
+**index 6564e66..834260f 100644** \
+**--- a/.github/workflows/verify-seo-urls.yml** \
+**+++ b/.github/workflows/verify-seo-urls.yml** \
+@@ -22,23 +22,23 @@ jobs: \
+&#x20;    steps: \
+&#x20;      - uses: actions/checkout@v4 \
+&#x20; \
+\-      - uses: actions/setup-node@v4 \
+\+      - uses: oven-sh/setup-bun@v2 \
+&#x20;        with: \
+\-          node-version: 20 \
+\-          cache: npm \
+\+          bun-version: 1.4.5 \
+&#x20; \
+\-      - run: npm ci \
+\+      - run: bun install --frozen-lockfile \
+&#x20; \
+&#x20;      # Give Lovable's edge a moment to propagate when this runs right after a push. \
+&#x20;      - name: Wait for edge propagation \
+&#x20;        if: github.event_name == 'push' \
+&#x20;        run: sleep 60 \
+&#x20; \
+\-      - name: Verify SEO URLs (retry up to 3x) \
+\+      # Verify SEO URLs (retry up to 3x) \
+\+      - name: Verify SEO URLs \
+&#x20;        run: | \
+&#x20;          for attempt in 1 2 3; do \
+&#x20;            echo "::group::Attempt $attempt" \
+\-            if npm run verify:seo-urls; then \
+\+            if bun run verify:seo-urls; then \
+&#x20;              echo "::endgroup::" \
+&#x20;              exit 0 \
+&#x20;            fi \
+**diff --git a/package.json b/package.json** \
+**index 54335cf..835b8c6 100644** \
+**--- a/package.json** \
+**+++ b/package.json** \
+@@ -13,14 +13,14 @@ \
+&#x20;    "preview": "vite preview", \
+&#x20;    "test": "vitest run", \
+&#x20;    "test:watch": "vitest", \
+\-    "test:e2e": "npx playwright test --config=tests/playwright.config.ts tests/e2e/", \
+\-    "test:accessibility": "npx playwright test --config=tests/playwright.config.ts tests/accessibility/", \
+\-    "test:seo": "npx playwright test --config=tests/playwright.config.ts tests/seo/", \
+\-    "test:performance": "npx playwright test --config=tests/playwright.config.ts tests/performance/", \
+\-    "test:lighthouse": "npx @lhci/cli autorun", \
+\+    "test:e2e": "playwright test --config=tests/playwright.config.ts tests/e2e/", \
+\+    "test:accessibility": "playwright test --config=tests/playwright.config.ts tests/accessibility/", \
+\+    "test:seo": "playwright test --config=tests/playwright.config.ts tests/seo/", \
+\+    "test:performance": "playwright test --config=tests/playwright.config.ts tests/performance/", \
+\+    "test:lighthouse": "lhci autorun", \
+&#x20;    "verify:seo-urls": "bunx tsx scripts/verify-seo-urls.ts", \
+\-    "test:all": "npm run test && npm run test:e2e && npm run test:accessibility && npm run test:seo && npm run test:performance", \
+\-    "cms:local": "npx decap-server", \
+\+    "test:all": "bun run test && bun run test:e2e && bun run test:accessibility && bun run test:seo && bun run test:performance", \
+\+    "cms:local": "decap-server --host 0.0.0.0", \
+&#x20;    "postbuild": "bunx tsx scripts/generate-route-html.ts" \
+&#x20;  }, \
+&#x20;  "dependencies": { \
+@@ -81,6 +81,7 @@ \
+&#x20;  }, \
+&#x20;  "devDependencies": { \
+&#x20;    "@eslint/js": "^9.32.0", \
+\+    "@lhci/cli": "^0.17.0", \
+&#x20;    "@playwright/test": "^1.57.0", \
+&#x20;    "@tailwindcss/typography": "^0.5.16", \
+&#x20;    "@testing-library/jest-dom": "^6.6.0", \
+@@ -90,6 +91,7 @@ \
+&#x20;    "@types/react-dom": "^18.3.7", \
+&#x20;    "@vitejs/plugin-react-swc": "^3.11.0", \
+&#x20;    "autoprefixer": "^10.4.21", \
+\+    "decap-server": "^3.12.0", \
+&#x20;    "eslint": "^9.32.0", \
+&#x20;    "eslint-plugin-react-hooks": "^5.2.0", \
+&#x20;    "eslint-plugin-react-refresh": "^0.4.20", \
+@@ -102,5 +104,6 @@ \
+&#x20;    "typescript-eslint": "^8.38.0", \
+&#x20;    "vite": "^5.4.19", \
+&#x20;    "vitest": "^3.2.4" \
+\-  } \
+\+  }, \
+\+  "packageManager": "bun@1.4.5" \
+
+## ChatGPT:
+
+I've reviewed the diff. The changes are internally consistent, and I don't see an unintended change to the workflow triggers.
+
+### **Review results**
+
+Passed
+
+`git diff --check` produced no errors.
+
+| Area                    | Review                                               |
+| ----------------------- | ---------------------------------------------------- |
+| GitHub Actions setup    | Correctly switches from Node/npm to Bun              |
+| Dependency installation | Uses frozen Bun lockfile                             |
+| Playwright              | Uses the project-installed executable                |
+| Lighthouse CI           | Uses the explicit development dependency             |
+| Package scripts         | Converted to Bun-compatible commands                 |
+| Decap Server            | Explicit dependency; local server binds to `0.0.0.0` |
+| Package manager         | Declares Bun 1.4.5                                   |
+| Lockfiles               | Removes obsolete npm and legacy Bun files            |
+| Workflow triggers       | Existing triggers are preserved                      |
+
+The 650-line `bun.lock` change is expected when moving from the binary lockfile to Bun's text lockfile format. The 6,692-line npm lockfile deletion is also expected.
+
+### **One caveat: Decap local server access**
+
+Your existing `lumetis-dev` container publishes port 8080, but not port 8081, which is Decap Server's default port.
+
+The new script:
+
+```
+"cms:local": "decap-server --host 0.0.0.0"
+```
+
+allows the server to listen on the container's network interface. It does **not** make port 8081 accessible from the host.
+
+We should address that when we test local CMS operation. No need to recreate the container now.
+
+### **Recommendation**
+
+The package-manager and workflow changes are ready to move into application-level validation, subject to that CMS networking caveat.
+
+**Next, run the existing unit test suite:**
+
+```
+podman exec lumetis-dev bun run test
+```
+
+This runs Vitest, not the production build. It won't deploy anything or touch `main`.
+
+Send me the complete result before we move to the next test.
+
+## Me:
+
+```
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev bun run test
+$ vitest run
+
+ RUN  v3.2.4 /workspace
+
+ ✓ src/test/example.test.ts (1 test) 5ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  19:11:22
+   Duration  1.18s (transform 108ms, setup 150ms, collect 10ms, tests 5ms, environment 697ms, prepare 75ms)
+```
+
+## ChatGPT:
+
+Unit tests passed
+
+Vitest completed successfully:
+
+- Test files: 1 passed
+- Tests: 1 passed
+- Failures: 0
+- Duration: 1.18 seconds
+
+One important observation: the current test suite contains only **one test**, `src/test/example.test.ts`. So this confirms the test runner works under Bun, but it is not broad application coverage.
+
+### **Next: run ESLint**
+
+Let's check the application for lint errors before moving into browser testing.
+
+```
+podman exec lumetis-dev bun run lint
+```
+
+This is read-only validation. No build, deployment, or production activity.
+
+## Me:
+
+```
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev bun run lint
+$ eslint .
+
+/workspace/scripts/generate-route-html.ts
+  90:60  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  90:94  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+/workspace/src/components/CmsArticleBody.tsx
+  41:309  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  43:617  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  45:337  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  45:974  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  47:220  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+/workspace/src/components/CmsPageRenderer.tsx
+   56:29   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  127:54   error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  141:231  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+/workspace/src/components/SocialIcons.tsx
+  36:23  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/src/components/ui/badge.tsx
+  29:17  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/src/components/ui/button.tsx
+  47:18  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/src/components/ui/command.tsx
+  24:11  error  An interface declaring no members is equivalent to its supertype  @typescript-eslint/no-empty-object-type
+
+/workspace/src/components/ui/form.tsx
+  129:10  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/src/components/ui/navigation-menu.tsx
+  111:3  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/src/components/ui/sidebar.tsx
+  636:3  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/src/components/ui/sonner.tsx
+  27:19  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/src/components/ui/textarea.tsx
+  5:18  error  An interface declaring no members is equivalent to its supertype  @typescript-eslint/no-empty-object-type
+
+/workspace/src/components/ui/toggle.tsx
+  37:18  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/src/lib/cms.ts
+  24:57  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  56:48  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  57:52  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  58:44  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+/workspace/src/lib/insights.ts
+  1:62  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+/workspace/tailwind.config.ts
+  105:13  error  A `require()` style import is forbidden  @typescript-eslint/no-require-imports
+
+/workspace/tests/e2e/homepage.spec.ts
+  207:28  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  208:37  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+/workspace/tests/performance/performance.spec.ts
+   20:35  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  145:28  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  146:37  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  170:57  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+✖ 32 problems (24 errors, 8 warnings)
+
+error: script "lint" exited with code 1
+```
+
+## ChatGPT:
+
+The lint run exposed **24 errors and 8 warnings**. The command itself is working; the repository does not currently pass ESLint.
+
+Importantly, these are not all package-manager migration issues. Several are in files involved in the recent CMS migration.
+
+### **Error breakdown**
+
+| File                     | Errors | Type             |
+| ------------------------ | ------ | ---------------- |
+| `generate-route-html.ts` | 2      | Explicit `any`   |
+| `CmsArticleBody.tsx`     | 5      | Explicit `any`   |
+| `CmsPageRenderer.tsx`    | 3      | Explicit `any`   |
+| `command.tsx`            | 1      | Empty interface  |
+| `textarea.tsx`           | 1      | Empty interface  |
+| `cms.ts`                 | 4      | Explicit `any`   |
+| `insights.ts`            | 1      | Explicit `any`   |
+| `tailwind.config.ts`     | 1      | CommonJS require |
+| `homepage.spec.ts`       | 2      | Explicit `any`   |
+| `performance.spec.ts`    | 4      | Explicit `any`   |
+
+The eight warnings concern React Fast Refresh export conventions. They don't currently fail the lint command.
+
+### **What I recommend**
+
+Don't start replacing `any` with `unknown` indiscriminately. That can hide the underlying typing problem rather than solve it.
+
+We need to establish which errors existed before the CMS migration and which were introduced by the new CMS implementation.
+
+**First, let's inspect the baseline on the current branch's original commit.**
+
+Run:
+
+```
+git diff --name-only
+```
+
+We already know the package-manager changes, but I want to see the complete working-tree scope before isolating the CMS files.
+
+Then we'll compare the affected files against `HEAD` and separate pre-existing lint debt from newly introduced errors. No mass cleanup or unrelated refactoring.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ git diff --name-only
+.github/workflows/testing.yml
+.github/workflows/verify-seo-urls.yml
+bun.lock
+bun.lockb
+package-lock.json
+package.json
+
+## ChatGPT:
+
+That narrows it down. I need to correct my previous assessment.
+
+**None of the files reported by ESLint appear in your current diff.**
+
+Your uncommitted changes are limited to:
+
+- `package.json` and `bun.lock`
+- The two GitHub Actions workflows
+- Removal of the old lockfiles
+
+The files producing lint errors are unchanged relative to the current `HEAD`.
+
+That means the current Bun migration changes did not introduce those lint errors. However, we cannot yet establish whether they were introduced during an earlier CMS migration or existed before it.
+
+### **My recommendation**
+
+Don't expand this task into a 24-error code cleanup. Keep the scopes separate.
+
+For the Bun migration, record lint as:
+
+Existing branch failure
+
+ESLint executes, but the current branch has 24 errors and 8 warnings in unchanged source files.
+
+Let's continue validating the migration. Before running browser tests, inspect the Playwright configuration so we know exactly what it starts and whether it invokes a build.
+
+```
+sed -n '1,240p' tests/playwright.config.ts
+```
+
+We'll use that to choose the next safe test without triggering production activity.
