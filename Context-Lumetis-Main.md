@@ -2,7 +2,7 @@
 
 ## Current State
 
-**Last updated:** 2026-12-11  
+**Last updated:** 12-11-2026  
 **Active workstream:** Lumetis website — Insights publishing infrastructure and Decap CMS authentication  
 **Status:** Local development environment was started and verified. Decap/Netlify authentication remains unresolved. Diagnostic work paused at the user's request; no configuration changes were made.
 
