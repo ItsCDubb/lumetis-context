@@ -4,27 +4,28 @@
 
 **Last updated:** 2026-12-13  
 **Active workstream:** Lumetis website — local Vite development server and Decap CMS local backend  
-**Status:** The local frontend is running, the Decap proxy is listening and reachable on the host, and the Decap admin interface opens. The browser interface loading is confirmed; successful CMS-to-proxy API operations and the Netlify OAuth/publishing flow are not yet confirmed.
+**Status:** The local frontend and Decap proxy are running, and the Decap admin interface opens. Browser-to-proxy API communication is now verified at the request level: the OPTIONS preflight returned 204 and the POST to `http://localhost:8081/api/v1` returned 200 OK. The Git working tree is clean, and local `development` matches `origin/development`. CMS collection-data loading, Netlify OAuth, and end-to-end publishing remain unverified.
 
 ### Where we stand
 
 - **Website repository:** `ItsCDubb/lumetis-main`, branch `development`. Leave `main` untouched.
 - **Host repository path:** `/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main`.
-- **Last verified repository baseline:** Commit `12605956038c3eda7d23ed6ab5b5defe85ea19d8`, matching `origin/development`, with a clean working tree before the container work. The `predev` lifecycle subsequently ran sitemap and robots generation; inspect `git status` before assuming the working tree is still clean.
+- **Git verification (2026-12-13):** `git status --short --branch` returned only `## development...origin/development`. The local branch is synchronized with its remote-tracking branch; there are no modified, staged, or untracked files. The sitemap/robots generation left no reported working-tree changes.
 - **Active container:** `lumetis-dev`, ID `98170269d8dc6832e747686c7186c76305d1a07b0e346ef1d52a7f726eccf833` (short ID `98170269d8dc`). It uses `docker.io/oven/bun:latest`, `--network pasta`, working directory `/workspace`, and a read/write bind mount of the host repository at `/workspace` with SELinux relabel option `:Z`.
 - **Preserved container:** The original container remains stopped and renamed `lumetis-dev-backup`; do not remove it until the replacement setup has been fully verified.
 - **SELinux root cause and fix (verified):** The host repository was labeled with SELinux categories that did not match the rootless container's process categories. A test bind mount with `:Z` succeeded, and the replacement container started successfully with `-v "$PWD:/workspace:rw,Z"`. This resolved the container's `CouldntReadCurrentDirectory` startup failure. The repository's SELinux label was relabeled for the private container.
 - **Frontend startup:** The container runs `bun run dev -- --host 0.0.0.0`. Bun executes the `predev` scripts first: sitemap generation, robots generation, and sitemap validation. On the successful start, output reported `sitemap.xml` with 14 entries (10 static + 4 posts), `robots.txt` generated, and sitemap validation passed. Vite 5.4.19 became ready on container port 8080.
 - **Frontend host mapping and check:** Container port 8080 is published as host port 5173. `curl -I http://127.0.0.1:5173/` returned HTTP 200. Open the local site at `http://127.0.0.1:5173/`.
-- **IPv4 note:** On this host, `localhost` resolves IPv6 `::1` before IPv4, and the Vite mapping has been verified through IPv4. Prefer `127.0.0.1` rather than `localhost` for local testing.
+- **Local hostname observation:** The browser's observed request to `http://localhost:8081/api/v1` reported remote address `127.0.0.1:8081`. For direct host-side testing, continue using `127.0.0.1` to make the IPv4 destination explicit.
 - **Decap proxy startup:** Do not use the `decap-server --host 0.0.0.0` compatibility wrapper. Version 3.12.0 ignores the supplied host flag because it invokes `runDevServer()` without forwarding arguments. Start the actual CLI directly:
   `node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0`.
 - **Decap proxy host mapping:** Container port 8081 is published strictly as `127.0.0.1:8081:8081`. The proxy listens on `0.0.0.0:8081` inside the container so Podman can forward to it.
-- **Decap proxy verification:** The detached CLI start returned process/container exec ID `f5101fdce76a571d891c2384093431e0301435e858c7dc498634f08937be3a4c`. The container's `/proc/net/tcp` showed `00000000:1F91` in LISTEN state. A host request to `http://127.0.0.1:8081/` returned Express HTTP 404 `Cannot GET /`. This is expected for the undefined root route and confirms the host reaches the Express service; it does not test the CMS API route.
-- **Admin interface:** `http://127.0.0.1:5173/admin/` opened successfully in the user's browser. This confirms Vite serves the admin interface. It does not yet prove that Decap has successfully completed API requests to the local proxy.
+- **Decap proxy verification:** The detached CLI start returned process/container exec ID `f5101fdce76a571d891c2384093431e0301435e858c7dc498634f08937be3a4c`. The container's `/proc/net/tcp` showed `00000000:1F91` in LISTEN state. A host request to `http://127.0.0.1:8081/` returned Express HTTP 404 `Cannot GET /`. This is expected for the undefined root route and confirms the host reaches the Express service; it is not the CMS API route.
+- **Admin interface:** `http://127.0.0.1:5173/admin/` opened successfully in the user's browser. The `admin/` request returned 304 Not Modified, a normal browser-cache response.
+- **Browser-to-proxy API verification (2026-12-13):** Decap issued requests to `http://localhost:8081/api/v1`. The selected OPTIONS request returned **204 No Content**, with remote address `127.0.0.1:8081`; the selected POST request to the same URL returned **200 OK**, also with remote address `127.0.0.1:8081`. This verifies that the browser reached the local proxy, passed its CORS preflight, and received a successful response to the POST API request. No GET request was present in the observed Network entries. The successful POST does not, by itself, establish that collection entries loaded or that save/publish works.
 - **Security boundary:** Decap's local filesystem proxy is unauthenticated and can read/write repository files. Keep the host mapping at `127.0.0.1:8081` only. Never publish host port 8081 on `0.0.0.0`, the LAN, or the public internet.
 - **OAuth distinction:** Local Decap proxy connectivity and Netlify OAuth are separate flows. The previously observed Netlify `/auth/done` sign-in-provider error remains unresolved; no OAuth fix has been established.
-- **No source/config changes intentionally made:** No website source, CMS config, package manifest, lockfile, or repository commit was intentionally changed during this container recovery. The predev scripts did write/generate `sitemap.xml` and `robots.txt`; check the working tree to establish whether those outputs differ from Git.
+- **Working-tree result:** No website source, CMS config, package manifest, lockfile, generated output, or other repository change is pending. The final Git check reported a clean working tree.
 
 ### Run the local frontend and backend
 
@@ -114,9 +115,8 @@ The Decap CLI launched with `podman exec -d` is a separate process; starting/res
 
 ### Open questions / blockers
 
-- [ ] Inspect the browser's Decap Network/Console activity and confirm that `local_backend: true` is actually using the local proxy successfully. A page rendering and a generic Express 404 at `/` are not sufficient proof.
-- [ ] Verify the CMS can load collection data through the local backend. Do not save/publish until the target behavior and repository write path are understood.
-- [ ] Check `git status --short --branch` after the sitemap/robots predev generation and inspect any changes; do not discard or commit generated changes without reviewing them.
+- [ ] Verify that the CMS can load collection entries through the local backend. The observed OPTIONS 204 and POST 200 establish successful browser-to-proxy API communication, but do not prove collection data was returned and rendered.
+- [ ] Do not save or publish CMS content until the target behavior and repository write path are understood.
 - [ ] Separately investigate the Netlify `/auth/done` failure from the first failing request/redirect in the browser Network panel. Previously completed popup-opener and response-header checks should not be repeated without a specific reason.
 - [ ] Once authentication works, verify the complete Decap-to-GitHub publishing flow on `development`.
 - [ ] Inspect the current `development` branch and live site to establish the actual application structure, routes, content model, and deployment workflow.
@@ -125,15 +125,13 @@ The Decap CLI launched with `podman exec -d` is a separate process; starting/res
 
 ### Next steps
 
-1. Confirm local CMS-to-proxy API communication in the browser. Inspect the actual request URL, status, and response involving port 8081; avoid inferring API success from the admin page opening.
-2. Review `git status` and any generated sitemap/robots diffs. Preserve intentional changes; don't commit blindly.
-3. If the local backend is healthy, stop for today or make one small, reversible CMS read-only check. Do not attempt the OAuth/publishing flow unless there's still time and energy.
-4. Next session: diagnose Netlify OAuth independently, then test publishing to the `development` branch and verify the site build/deploy path.
-5. After the publishing pipeline is understood, return to the actual business objective: finalize the site content/positioning and the entry-level diagnostic offer, rather than spending more time polishing development infrastructure.
+1. Next session, verify whether Decap actually loads collection entries through the local backend. Do not repeat the already successful OPTIONS/POST connectivity check without a specific reason.
+2. Diagnose Netlify OAuth independently, then test publishing to the `development` branch and verify the site build/deploy path.
+3. After the publishing pipeline is understood, return to the actual business objective: finalize the site content/positioning and the entry-level diagnostic offer, rather than spending more time polishing development infrastructure.
 
 ### Session boundary
 
-This update records the work completed on **2026-12-13**. The full historical conversation context remains below this section, unchanged. The root cause of the container startup failure was SELinux label mismatch; the private `:Z` bind mount fixed it. The Vite frontend is confirmed running with HTTP 200, the Decap proxy is confirmed listening and reachable from the host, and the admin interface opens. The browser's successful CMS-to-proxy API behavior, Netlify OAuth, and end-to-end publishing remain unverified.
+This update records the work completed on **2026-12-13**. The full historical conversation context remains below this section, unchanged. The root cause of the container startup failure was SELinux label mismatch; the private `:Z` bind mount fixed it. The Vite frontend is confirmed running with HTTP 200, the Decap proxy is confirmed listening and reachable from the host, and the admin interface opens. The browser's OPTIONS preflight returned 204 and its POST to `/api/v1` returned 200 OK, confirming browser-to-proxy API communication. Collection-data loading, Netlify OAuth, and end-to-end publishing remain unverified. The Git working tree is clean, and local `development` matches `origin/development`.
 
 ### Pointers
 
