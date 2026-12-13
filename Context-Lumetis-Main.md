@@ -35,13 +35,21 @@ Run these commands from the website repository directory. Keep the backend bound
 ```bash
 cd "/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main"
 
-# Start the container; its configured command starts Vite and runs predev.
+# Check whether the container is already running.
+podman ps -a --filter name=lumetis-dev
+
+# Run this only if lumetis-dev is stopped; it starts Vite and runs predev.
 podman start lumetis-dev
 
-# Start the Decap proxy separately inside the running container.
+# Start Decap only if it is not already listening (8081 = hex 1F91).
+podman exec lumetis-dev sh -c \
+  'cat /proc/net/tcp /proc/net/tcp6 | grep -qi ":1F91 .* 0A"'
+# If that check finds no listener, run:
 podman exec -d lumetis-dev \
   node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0
 ```
+
+Do not run `podman start` against a container that is already running, and do not launch a second Decap process when the 8081 listener is already present.
 
 **If the container does not exist and needs to be recreated** (the backup container is separate; do not overwrite it):
 
