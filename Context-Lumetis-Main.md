@@ -28568,3 +28568,924 @@ podman exec lumetis-dev /workspace/node_modules/.bin/decap-server --help
 The `--host 0.0.0.0` argument in your startup command hasn't produced the expected listener, so I don't want to assume that flag controls the server's bind address.
 
 Once we know the supported options, we can expose port 8081 properly and test the CMS connection without disturbing the existing Vite server.
+
+## Me:
+
+1. Please read the latest `Context-Lumetis-Main.md` file version in the `ItsCDubb/lumetis-context` repo. Don't focus on the `Current State` section of the file since it's outdated; instead read the file so you can get caught up on what we're doing.
+2. chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev /workspace/node_modules/.bin/decap-server --help\
+   info: Decap CMS File System Proxy Server configured with /workspace\
+   Port 8081 is already in use; pass --port \<other>\
+
+## ChatGPT:
+
+The `decap-server` output clarifies something important: **the server is already running on its default port, 8081.** The `--help` invocation tried to start a second instance, which failed because that port was occupied.
+
+Your earlier `/proc/net/tcp` output confirms the existing listener is bound to `127.0.0.1:8081` (with an IPv6 loopback listener too). So my previous suggestion that we simply needed to change the host binding was premature. We need to establish how Decap's local backend communicates with the CMS before changing the startup or port configuration.
+
+I'm also retrieving the latest context file now, using its `main` branch version and treating the `Current State` section as excluded from the project-history review, as requested.
+
+I've retrieved the latest file from `ItsCDubb/lumetis-context`, branch `main`, and reviewed the historical conversation rather than relying on the outdated Current State section.
+
+**Version retrieved:**
+
+- File: `Context-Lumetis-Main.md`
+- Branch: `main`
+- Blob SHA: `2a34b6b1a1c8547ac9dd85167fb75a90523b834c`
+- Size: 1,731,075 characters
+- Length: 28,571 lines
+
+The version I retrieved is newer than the one referenced in our earlier discussion.
+
+### **Where I understand the project stands**
+
+The work has several connected parts, but the immediate priorities are clear:
+
+1. **Local development environment:** Get the development site working consistently, including IPv6 `localhost`.
+2. **Decap CMS:** Get its local backend communicating correctly with the CMS.
+3. **Authentication:** Resolve the separate Netlify OAuth failure.
+4. **Bun migration:** Complete fresh validation rather than relying on historical test results.
+5. **Website content:** Finish the CMS-driven content architecture, including Insights.
+6. **Scheduling and social publishing:** Defer these until the development environment and CMS work reliably.
+
+The repository boundary remains `ItsCDubb/lumetis-main`, branch `development`. Production `main` stays untouched. We preserve the existing design and infrastructure, and we don't make configuration changes without evidence.
+
+### **What your latest Decap output tells us**
+
+This is particularly useful:
+
+```
+info: Decap CMS File System Proxy Server configured with /workspace
+Port 8081 is already in use; pass --port <other>
+```
+
+It establishes that the command attempted to start another Decap Server instance and found the default port occupied.
+
+Combined with your `/proc/net/tcp` output, we know:
+
+- Decap Server is already listening on port `8081`.
+- Its IPv4 listener is `127.0.0.1:8081`.
+- Its IPv6 listener is `::1:8081`.
+- Vite listens on `0.0.0.0:8080`.
+- The Decap listener is not currently published through Podman's host port mapping.
+
+**There's also a correction to make to our previous investigation:** the `--host 0.0.0.0` argument did not produce a network-interface listener. We shouldn't assume that Decap Server supports that option or that it controls its bind address.
+
+### **Next diagnostic**
+
+Let's inspect the installed Decap Server package itself rather than guessing at its CLI options.
+
+Run:
+
+```
+podman exec lumetis-dev sh -c '
+printf "=== DECAP SERVER PACKAGE ===\n"
+node -p "require(\"./node_modules/decap-server/package.json\").version"
+
+printf "\n=== SERVER HOST/BIND IMPLEMENTATION ===\n"
+grep -RniE "listen\\(|127\\.0\\.0\\.1|localhost|0\\.0\\.0\\.0|--host|--port" \
+  node_modules/decap-server \
+  --include="*.js" \
+  --include="*.cjs" \
+  --include="*.mjs" \
+  | head -100
+'
+```
+
+This should help establish whether the server supports a configurable bind address and what its actual implementation does.
+
+**I don't want to recreate the container, install anything, or change configuration yet.** We have a running server and a specific networking boundary to investigate. Let's solve that first, then verify the CMS can actually reach its local backend.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev sh -c '
+printf "=== DECAP SERVER PACKAGE ===\n"
+node -p "require(\"./node_modules/decap-server/package.json\").version"
+
+printf "\n=== SERVER HOST/BIND IMPLEMENTATION ===\n"
+grep -RniE "listen\\(|127\\.0\\.0\\.1|localhost|0\\.0\\.0\\.0|--host|--port" \
+ node_modules/decap-server \
+ --include="_.js" \
+ --include="_.cjs" \
+ --include="\*.mjs" \
+ | head -100
+'
+=== DECAP SERVER PACKAGE ===
+3.12.0
+
+=== SERVER HOST/BIND IMPLEMENTATION ===
+
+## ChatGPT:
+
+That gives us two confirmed facts:
+
+- Installed Decap Server version: **3.12.0**
+- The search found no matching host/bind implementation in the package's `.js`, `.cjs`, or `.mjs` files.
+
+The second result doesn't establish that host binding is unsupported. The implementation may be in another file format or dependency.
+
+### **Next: inspect the package structure and startup code**
+
+Run:
+
+```
+podman exec lumetis-dev sh -c '
+printf "=== PACKAGE FILES ===\n"
+find node_modules/decap-server -maxdepth 3 -type f | sort
+
+printf "\n=== PACKAGE ENTRY POINT ===\n"
+node -p "JSON.stringify(require(\"./node_modules/decap-server/package.json\"), null, 2)"
+
+printf "\n=== EXECUTABLE SCRIPT ===\n"
+readlink -f node_modules/.bin/decap-server
+'
+```
+
+I want to identify the actual executable and its startup implementation before deciding whether we need a different bind option, a proxy, or simply a different port arrangement.
+
+**No changes yet.** The existing Vite server is working over IPv4, and we should keep that intact while isolating the Decap backend issue.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev sh -c '
+printf "=== PACKAGE FILES ===\n"
+find node_modules/decap-server -maxdepth 3 -type f | sort
+
+printf "\n=== PACKAGE ENTRY POINT ===\n"
+node -p "JSON.stringify(require(\"./node_modules/decap-server/package.json\"), null, 2)"
+
+printf "\n=== EXECUTABLE SCRIPT ===\n"
+readlink -f node_modules/.bin/decap-server
+'
+=== PACKAGE FILES ===
+node_modules/decap-server/.env.example
+node_modules/decap-server/CHANGELOG.md
+node_modules/decap-server/LICENSE
+node_modules/decap-server/README.md
+node_modules/decap-server/dist/index.js
+node_modules/decap-server/dist/middlewares.js
+node_modules/decap-server/package.json
+node_modules/decap-server/src/index.js
+node_modules/decap-server/src/middlewares.js
+node_modules/decap-server/webpack.config.js
+
+=== PACKAGE ENTRY POINT ===
+{
+"name": "decap-server",
+"description": "Proxy server for the Decap CMS proxy backend. Now `decap dev`; this package runs the same server.",
+"version": "3.12.0",
+"homepage": "https://github.com/decaporg/decap-cms/tree/main/packages/decap-server#readme",
+"repository": {
+"type": "git",
+"url": "git+https://github.com/decaporg/decap-cms.git",
+"directory": "packages/decap-server"
+},
+"bugs": "https://github.com/decaporg/decap-cms/issues",
+"license": "MIT",
+"main": "dist/index",
+"keywords": [
+"decap-cms",
+"backend"
+],
+"dependencies": {
+"@decap/cli": "0.2.0"
+},
+"devDependencies": {
+"webpack": "^5.112.2",
+"webpack-cli": "^5.0.1",
+"webpack-node-externals": "^3.0.0"
+},
+"engines": {
+"node": ">=20"
+},
+"bin": {
+"decap-server": "./dist/index.js"
+},
+"scripts": {
+"build": "webpack"
+}
+}
+
+=== EXECUTABLE SCRIPT ===
+/workspace/node_modules/decap-server/dist/index.js
+
+## ChatGPT:
+
+Good. This narrows it down.
+
+`decap-server` 3.12.0 is a thin executable package. Its entry point is `dist/index.js`, and its only runtime dependency is `@decap/cli` 0.2.0. The actual host-binding behavior may therefore be in the bundled entry point or delegated to that CLI.
+
+The key finding remains: **the running server is listening on&#x20;**`127.0.0.1:8081`**&#x20;and&#x20;**`::1:8081`**, not on the container's network interface.** The `--host 0.0.0.0` argument hasn't changed that.
+
+Let's inspect the executable and its dependency before changing anything. Run:
+
+```
+podman exec lumetis-dev sh -c '
+printf "=== DECAPPER SERVER SOURCE ===\n"
+sed -n "1,240p" node_modules/decap-server/src/index.js
+
+printf "\n=== BUILT ENTRY POINT ===\n"
+sed -n "1,280p" node_modules/decap-server/dist/index.js
+
+printf "\n=== CLI PACKAGE FILES ===\n"
+find node_modules/@decap/cli -maxdepth 3 -type f | sort
+
+printf "\n=== CLI PACKAGE METADATA ===\n"
+node -p "JSON.stringify(require(\"./node_modules/@decap/cli/package.json\"), null, 2)"
+'
+```
+
+That should tell us whether `--host` is a supported option, whether the server hardcodes loopback, or whether the argument is simply being ignored. We can then decide what needs changing—without touching Vite, Podman, or the project configuration prematurely.
+
+## Me:
+
+wchris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev sh -c '\
+printf "=== DECAPPER SERVER SOURCE ===\n"\
+sed -n "1,240p" node_modules/decap-server/src/index.js\
+\
+printf "\n=== BUILT ENTRY POINT ===\n"\
+sed -n "1,280p" node_modules/decap-server/dist/index.js\
+\
+printf "\n=== CLI PACKAGE FILES ===\n"\
+find node_modules/@decap/cli -maxdepth 3 -type f | sort\
+\
+printf "\n=== CLI PACKAGE METADATA ===\n"\
+node -p "JSON.stringify(require(\\"./node_modules/@decap/cli/package.json\\"), null, 2)"\
+'\
+\=== DECAPPER SERVER SOURCE ===\
+// decap-server is now \`decap dev\` (packages/decap). This package stays so\
+// \`npx decap-server\` and existing setups keep working; it only starts the\
+// same server.\
+const { runDevServer } = require('@decap/cli/dev');\
+\
+runDevServer().catch(err => {\
+&#x20; console.error(err instanceof Error ? err.message : err);\
+&#x20; process.exit(1);\
+});\
+\
+\=== BUILT ENTRY POINT ===\
+\#!/usr/bin/env node\
+(()=>{var e={932(e){"use strict";e.exports=require("@decap/cli/dev")}};const r={},{runDevServer:o}=function o(s){const t=r[s];if(void 0!==t)return t.exports;const c=r[s]={exports:{}};return e[s]\(c,c.exports,o),c.exports}(932);o().catch(e=>{console.error(e instanceof Error?e.message:e),process.exit(1)}),module.exports={}})();\
+\=== CLI PACKAGE FILES ===\
+node_modules/@decap/cli/LICENSE\
+node_modules/@decap/cli/README.md\
+node_modules/@decap/cli/dist/chunks/722.cjs\
+node_modules/@decap/cli/dist/chunks/722.cjs.map\
+node_modules/@decap/cli/dist/cli.cjs\
+node_modules/@decap/cli/dist/cli.cjs.map\
+node_modules/@decap/cli/dist/dev.cjs\
+node_modules/@decap/cli/dist/dev.cjs.map\
+node_modules/@decap/cli/node_modules/zod/LICENSE\
+node_modules/@decap/cli/node_modules/zod/README.md\
+node_modules/@decap/cli/node_modules/zod/compile.cjs\
+node_modules/@decap/cli/node_modules/zod/compile.d.cts\
+node_modules/@decap/cli/node_modules/zod/compile.d.ts\
+node_modules/@decap/cli/node_modules/zod/compile.js\
+node_modules/@decap/cli/node_modules/zod/index.cjs\
+node_modules/@decap/cli/node_modules/zod/index.d.cts\
+node_modules/@decap/cli/node_modules/zod/index.d.ts\
+node_modules/@decap/cli/node_modules/zod/index.js\
+node_modules/@decap/cli/node_modules/zod/package.json\
+node_modules/@decap/cli/package.json\
+\
+\=== CLI PACKAGE METADATA ===\
+{\
+&#x20; "name": "@decap/cli",\
+&#x20; "description": "The Decap command line: run the local proxy server for the CMS, manage Decap Turbo from your terminal, and connect AI agents to it over MCP",\
+&#x20; "version": "0.2.0",\
+&#x20; "homepage": "https\://github.com/decaporg/decap-cms/tree/main/packages/decap#readme",\
+&#x20; "repository": {\
+&#x20; "type": "git",\
+&#x20; "url": "git+https\://github.com/decaporg/decap-cms.git",\
+&#x20; "directory": "packages/decap"\
+&#x20; },\
+&#x20; "bugs": "https\://github.com/decaporg/decap-cms/issues",\
+&#x20; "license": "MIT",\
+&#x20; "keywords": [\
+&#x20; "decap-cms",\
+&#x20; "decap-turbo",\
+&#x20; "cli",\
+&#x20; "mcp",\
+&#x20; "proxy",\
+&#x20; "local-backend",\
+&#x20; "experimental"\
+&#x20; ],\
+&#x20; "type": "module",\
+&#x20; "exports": {\
+&#x20; "./dev": {\
+&#x20; "require": "./dist/dev.cjs",\
+&#x20; "default": "./dist/dev.cjs"\
+&#x20; },\
+&#x20; "./package.json": "./package.json"\
+&#x20; },\
+&#x20; "files": [\
+&#x20; "dist"\
+&#x20; ],\
+&#x20; "bin": {\
+&#x20; "decap": "./dist/cli.cjs"\
+&#x20; },\
+&#x20; "dependencies": {\
+&#x20; "@hapi/joi": "^17.0.2",\
+&#x20; "@modelcontextprotocol/sdk": "^1.32.2",\
+&#x20; "async-mutex": "^0.3.0",\
+&#x20; "cors": "^2.8.6",\
+&#x20; "dotenv": "^16.4.5",\
+&#x20; "express": "^4.18.2",\
+&#x20; "morgan": "^1.9.1",\
+&#x20; "simple-git": "^4.1.0",\
+&#x20; "what-the-diff": "^0.6.0",\
+&#x20; "winston": "^3.19.0",\
+&#x20; "zod": "^4.6.6"\
+&#x20; },\
+&#x20; "devDependencies": {\
+&#x20; "@types/cors": "^2.8.6",\
+&#x20; "@types/express": "^4.17.15",\
+&#x20; "@types/hapi\_\_joi": "17.1.8",\
+&#x20; "@types/morgan": "^1.7.37",\
+&#x20; "@types/node": "^16.0.0",\
+&#x20; "ts-loader": "^9.6.2",\
+&#x20; "tsconfig-paths-webpack-plugin": "^3.2.0",\
+&#x20; "typescript": "^5.9.3",\
+&#x20; "webpack": "^5.112.2",\
+&#x20; "webpack-cli": "^5.0.1",\
+&#x20; "webpack-node-externals": "^3.0.0",\
+&#x20; "decap-turbo-api": "0.2.0",\
+&#x20; "decap-cms-lib-util": "3.10.0"\
+&#x20; },\
+&#x20; "publishConfig": {\
+&#x20; "access": "public"\
+&#x20; },\
+&#x20; "engines": {\
+&#x20; "node": ">=20"\
+&#x20; },\
+&#x20; "scripts": {\
+&#x20; "build": "webpack --config webpack.config.cjs",\
+&#x20; "test": "cd ../.. && cross-env NODE_ENV=test jest packages/decap/ packages/decap-turbo-api/",\
+&#x20; "type-check": "tsc --noEmit -p tsconfig.json"\
+&#x20; }\
+}\
+
+## ChatGPT:
+
+This identifies the important architectural detail: `decap-server`**3.12.0 is only a compatibility wrapper.** It doesn't implement its own server or process the `--host` argument. It calls `runDevServer()` from `@decap/cli` 0.2.0.
+
+So the loopback binding is controlled by the newer Decap CLI implementation, not by the `decap-server` wrapper. We need to inspect that implementation before deciding whether the bind address is configurable.
+
+Run this next:
+
+```
+podman exec lumetis-dev sh -c '
+printf "=== DEV SERVER HOST / PORT REFERENCES ===\n"
+grep -nE -C 3 "listen\\(|127\\.0\\.0\\.1|localhost|0\\.0\\.0\\.0|8081|PORT|HOST|process\\.argv" \
+  node_modules/@decap/cli/dist/dev.cjs
+
+printf "\n=== DEV SERVER DOCUMENTATION ===\n"
+sed -n "1,240p" node_modules/@decap/cli/README.md
+
+printf "\n=== CLI ARGUMENT HANDLING ===\n"
+grep -nE -C 3 "runDevServer|host|port|dev" \
+  node_modules/@decap/cli/dist/cli.cjs | head -180
+'
+```
+
+The specific things we're looking for are:
+
+1. Whether `runDevServer()` accepts a host or port option.
+2. Whether it reads environment variables for the bind address.
+3. Whether it explicitly binds to loopback.
+
+Once we have that, we'll know whether this is a launch-argument issue, a configuration limitation, or something that needs a different networking arrangement. No changes yet.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev sh -c '\
+printf "=== DEV SERVER HOST / PORT REFERENCES ===\n"\
+grep -nE -C 3 "listen\\\\(|127\\\\.0\\\\.0\\\\.1|localhost|0\\\\.0\\\\.0\\\\.0|8081|PORT|HOST|process\\\\.argv" \\\
+&#x20; node_modules/@decap/cli/dist/dev.cjs\
+\
+printf "\n=== DEV SERVER DOCUMENTATION ===\n"\
+sed -n "1,240p" node_modules/@decap/cli/README.md\
+\
+printf "\n=== CLI ARGUMENT HANDLING ===\n"\
+grep -nE -C 3 "runDevServer|host|port|dev" \\\
+&#x20; node_modules/@decap/cli/dist/cli.cjs | head -180\
+'\
+\=== DEV SERVER HOST / PORT REFERENCES ===\
+1:(()=>{"use strict";const e={n:t=>{const a=t&&t.\_\_esModule?()=>t.default:()=>t;return e.d(a,{a}),a},cw:e=>{var t;return()=>{if(e){var a=e;e=0,t={exports:{}},a.call(t.exports,t,t.exports)}return t.exports}},d:(t,a)=>{for(var s in a)e.o(a,s)&&!e.o(t,s)&&Object.defineProperty(t,s,{enumerable:!0,get:a[s]})},o:(e,t)=>Object.prototype.hasOwnProperty.call(e,t),r:e=>{Object.defineProperty(e,Symbol.toStringTag,{value:"Module"}),Object.defineProperty(e,"\_\_esModule",{value:!0})}};let t={};e.r(t),e.d(t,{registerLocalFs:()=>fe,registerLocalGit:()=>we,runDevServer:()=>de});var a=e.cw((e,t)=>{t.U5=void 0,t.mz=function(e,t){return e.slice(s(t).length)},t.cD=function(e,t){return\`${s(t)}${e}\`},t.oK=function(e,t){return\`${e}/${t}\`},t.M3=function(e){const t=e.indexOf("/");return{collection:e.slice(0,t),slug:e.slice(t+1)}},t.DD=function(e){return e.slice(\`${t.U5}/\`.length)},t.zB=function(e){return\`${t.U5}/${e}\`},t.U5="cms";const a="decap-cms/";function s(e){return e||a}});const s=require("express");var r=e.n(s);const n=require("morgan");var i=e.n(n);const o=require("cors");var c=e.n(o);const l=/^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\d+)?$/;function u(e){const t=e.toLowerCase().replace(/^\\[(.\*)\\]$/,"$1");return"localhost"===t||t.endsWith(".localhost")||"::1"===t||/^127(\\.\d{1,3}){3}$/.test(t)}function p(e,t){const{logger:a}=t,s={write:e=>{a.debug(String(e).trim())}},n=process.env.ORIGIN||l;e.use(i()("combined",{stream:s})),e.use("/api/v1",function(e){const t=process.env.BIND_HOST,a=!t||u(t);return(t,s,r)=>{const{origin:n,host:i}=t.headers;var o;void 0===n||"\*"===e||("string"==typeof e?n===e:e.test(n))?!a||u((o=i||"").startsWith("[")?o.slice(0,o.indexOf("]")+1):o.split(":")[0])?r():s.status(403).json({error:\`Host ${i} is not allowed\`}):s.status(403).json({error:\`Origin ${n} is not allowed; set ORIGIN to the CMS origin\`})}}(n)),e.use(c()({origin:n})),e.use(r().json({limit:"50mb"}))}const d=require("path");var h=e.n(d);const m=require("fs"),w=require("what-the-diff"),f=require("simple-git"),g=require("async-mutex"),y=require("@hapi/joi");var b=e.n(y);const v=["info","entriesByFolder","entriesByFiles","getEntry","unpublishedEntries","unpublishedEntry","unpublishedEntryDataFile","unpublishedEntryMediaFile","deleteUnpublishedEntry","persistEntry","updateUnpublishedEntryStatus","publishUnpublishedEntry","getMedia","getMediaFile","persistMedia","deleteFile","deleteFiles","getDeployPreview"],k=b().string().required(),P=b().number().required(),j=b().bool().required(),E=k,$=k;function q({path:e=k}={}){const t=b().object({branch:k}),a=b().object({path:e,content:k,encoding:k.valid("base64")}),s=b().object({slug:k,path:e,raw:k,newPath:e.optional()}),r=b().when("action",{switch:[{is:"info",then:b().allow()},{is:"entriesByFolder",then:t.keys({folder:e,extension:k,depth:P}).required()},{is:"entriesByFiles",then:t.keys({files:b().array().items(b().object({path:e,label:b().string()})).required()})},{is:"getEntry",then:t.keys({path:e}).required()},{is:"unpublishedEntries",then:t.keys({branch:k}).required()},{is:"unpublishedEntry",then:t.keys({id:b().string().optional(),collection:b().string().optional(),slug:b().string().optional(),cmsLabelPrefix:b().string().optional()}).required()},{is:"unpublishedEntryDataFile",then:t.keys({collection:E,slug:$,id:k,path:e}).required()},{is:"unpublishedEntryMediaFile",then:t.keys({collection:E,slug:$,id:k,path:e}).required()},{is:"deleteUnpublishedEntry",then:t.keys({collection:E,slug:$}).required()},{is:"persistEntry",then:t.keys({cmsLabelPrefix:b().string().optional(),entry:s,dataFiles:b().array().items(s),assets:b().array().items(a).required(),options:b().object({collectionName:b().string(),commitMessage:k,useWorkflow:j,status:k}).required()}).xor("entry","dataFiles").required()},{is:"updateUnpublishedEntryStatus",then:t.keys({collection:E,slug:$,newStatus:k,cmsLabelPrefix:b().string().optional()}).required()},{is:"publishUnpublishedEntry",then:t.keys({collection:E,slug:$}).required()},{is:"getMedia",then:t.keys({mediaFolder:e}).required()},{is:"getMediaFile",then:t.keys({path:e}).required()},{is:"persistMedia",then:t.keys({asset:a.required(),options:b().object({commitMessage:k}).required()}).required()},{is:"deleteFile",then:t.keys({path:e,options:b().object({commitMessage:k}).required()}).required()},{is:"deleteFiles",then:t.keys({paths:b().array().items(e).min(1).required(),options:b().object({commitMessage:k}).required()}).required()},{is:"getDeployPreview",then:t.keys({collection:E,slug:$}).required()}],otherwise:b().forbidden()});return b().object({action:b().valid(...v).required(),params:r})}function F(e){return(t,a,s)=>{const{error:r}=e.validate(t.body,{allowUnknown:!0});if(r){const{details:e}=r,t=e.map(e=>e.message).join(",");a.status(422).json({error:t})}else s()}}const M="Path must resolve under the configured repository",D="Path must not point into the repository's .git directory";function O(e){const t=e.toLowerCase();return t.startsWith(".git")&&/^[. ]\*$/.test(t.slice(4))||t.startsWith(".git:")||/^git\~\d+$/.test(t)}function S(e,t){const a=h().relative(e,t);if(".."===a||a.startsWith(\`..${h().sep}\`)||h().isAbsolute(a))throw new Error(M);if(a.split(/[\\\\/]/).some(O))throw new Error(D)}function x(e,t){const a=h().resolve(e),s=h().resolve(a,t);return S(a,s),s}async function B(e,t){const a=await m.promises.realpath(h().resolve(e)),s=await m.promises.realpath(x(e,t));return S(a,s),s}async function L(e,t){const a=await m.promises.realpath(h().resolve(e)),s=[];let r,n=x(e,t);for(;!r;){try{await m.promises.lstat(n)}catch(e){if("ENOENT"!==e.code)throw e;s.unshift(h().basename(n)),n=h().dirname(n);continue}r=await m.promises.realpath(n)}return S(a,r),h().join(r,...s)}function U(e){return b().extend({type:"path",base:b().string().required(),messages:{"path.invalid":"{{#label}} must resolve to a path under the configured repository, outside its .git directory"},validate(t,a){try{x(e,t)}catch(e){return{value:t,errors:a.error("path.invalid")}}}}).path()}async function T(e,t,a){if(a<=0)return[];try{const s=(await m.promises.readdir(e,{withFileTypes:!0})).filter(e=>!O(e.name)),r=await Promise.all(s.map(s=>{const r=h().join(e,s.name);return s.isDirectory()?T(r,t,a-1):[r].filter(e=>e.endsWith(t))}));return[].concat(...r)}catch(e){return[]}}async function \_(e,t,a,s){const r=await m.promises.realpath(h().resolve(e));let n;try{n=await B(r,t)}catch(e){if("ENOENT"===e.code)return[];throw e}return(await T(n,a,s)).map(e=>h().relative(r,e))}async function I(e,t,a){const s=await L(e,t);await m.promises.mkdir(h().dirname(s),{recursive:!0}),await m.promises.writeFile(s,a)}async function R(e,t){const a=await L(e,t);await m.promises.unlink(a).catch(()=>{})}async function N(e,t){await m.promises.mkdir(h().dirname(t),{recursive:!0}),await m.promises.rename(e,t)}async function C(e,t,a,s=!0){const r=await m.promises.realpath(h().resolve(e)),n=await B(e,t),i=await L(e,a),o=h().dirname(n),c=h().dirname(i),l=s&&o!==r&&o!==c?(await T(o,"",100)).filter(e=>e!==n):[],u=await Promise.all(l.map(async t=>{const a=h().join(c,h().relative(o,t));return[t,await L(e,h().relative(r,a))]}));await N(n,i),await Promise.all(u.map(([e,t])=>N(e,t)))}const G=require("crypto");var z=e.n(G);function W(e){return z().createHash("sha256").update(e).digest("hex")}function K(e){return e.replace(/\\\\/g,"/")}async function A(e,t){return Promise.all(t.map(async t=>{try{const a=await m.promises.readFile(await B(e,t.path));return{data:a.toString(),file:{path:K(t.path),label:t.label,id:W(a)}}}catch(e){return{data:null,file:{path:K(t.path),label:t.label,id:null}}}}))}async function H(e,t){const a="base64",s=await m.promises.readFile(await B(e,t));return{id:W(s),content:s.toString(a),encoding:a,path:K(t),name:h().basename(t)}}async function V(e,t){await e.add("."),await e.commit(t,void 0,{"--no-verify":null,"--no-gpg-sign":null})}async function Y(e){return await e.branchLocal().then(e=>e.current)}async function J(e,t,a){const s=await Y(e);try{return s!==t&&await e.checkout(t),await a()}finally{await e.checkout(s)}}function Q(e){return\`branch.${e}.description\`}async function X(e,t,a,s,r,n=!0){await Promise.all(a.map(e=>I(t,e.path,e.raw))),await Promise.all(s.map(e=>I(t,e.path,Buffer.from(e.content,e.encoding)))),a.every(e=>e.newPath)&&await Promise.all(a.map(e=>C(t,e.path,e.newPath,n))),await V(e,r)}async function Z(e,t){return await e.branchLocal().then(({all:e})=>e.includes(t))}async function ee(e,t,a){const s=await e.diff([t,a]);return(0,w\.parse)(s).map(e=>{const t=e.oldPath?.replace(/b\\//,"")||"",a=e.newPath?.replace(/b\\//,"")||"",s=a||t;return{oldPath:t,newPath:a,status:e.status,newFile:"added"===e.status,path:s,id:s,binary:e.binary||/.svg$/.test(s)}})}async function te(e,t){const{logger:s}=t,r=h().resolve(process.env.GIT_REPO_DIRECTORY||process.cwd());await async function({repoPath:e}){const t=(0,f.simpleGit)(e);if(!await t.checkIsRepo())throw Error(\`${e} is not a valid git repository\`)}({repoPath:r}),e.post("/api/v1",F(function({repoPath:e}){return q({path:U(e)})}({repoPath:r}))),e.post("/api/v1",function({repoPath:e,logger:t}){const s=(0,f.simpleGit)(e),r=(0,g.withTimeout)(new g.Mutex,3e3,new Error("Request timed out"));return async function(n,i){let o;try{o=await r.acquire();const{body:t}=n;if("info"===t.action)return void i.json({repo:h().basename(e),publish_modes:["simple","editorial_workflow"],type:"local_git"});const{branch:c}=t.params;if(!await Z(s,c)){const e=\`Default branch '${c}' doesn't exist\`;return void i.status(422).json({error:e})}switch(t.action){case"entriesByFolder":{const a=t.params,{folder:r,extension:n,depth:o}=a,l=await J(s,c,()=>\_(e,r,n,o).then(t=>A(e,t.map(e=>({path:e})))));i.json(l);break}case"entriesByFiles":{const a=t.params,r=await J(s,c,()=>A(e,a.files));i.json(r);break}case"getEntry":{const a=t.params,[r]=await J(s,c,()=>A(e,[{path:a.path}]));i.json(r);break}case"unpublishedEntries":{const e=await s.branchLocal().then(e=>e.all.filter(e=>e.startsWith(\`${a().U5}/\`)));i.json(e.map(a().DD));break}case"unpublishedEntry":{let{id:r,collection:n,slug:o,cmsLabelPrefix:l}=t.params;r&&({collection:n,slug:o}=(0,a().M3)(r));const u=(0,a().oK)(n,o),p=(0,a().zB)(u);if(!await Z(s,p))return i.status(404).json({message:"Not Found"});{const t=await ee(s,c,p),r=await s.raw(["config",Q(p)]),u=r&&(0,a().mz)(r.trim(),l||""),d=t.length>=0?await J(s,p,async()=>{const a=await Promise.all(t.map(({newPath:t})=>async function(e,t){try{return await m.promises.stat(await B(e,t)).then(e=>e.mtime)}catch(e){return new Date}}(e,t)));return a.reduce((e,t)=>e>t?e:t)}):new Date,h={collection:n,slug:o,status:u,diffs:t,updatedAt:d};i.json(h)}break}case"unpublishedEntryDataFile":{const{path:r,collection:n,slug:o}=t.params,c=(0,a().oK)(n,o),l=(0,a().zB)(c),[u]=await J(s,l,()=>A(e,[{path:r}]));i.json({data:u.data});break}case"unpublishedEntryMediaFile":{const{path:r,collection:n,slug:o}=t.params,c=(0,a().oK)(n,o),l=(0,a().zB)(c),u=await J(s,l,()=>H(e,r));i.json(u);break}case"deleteUnpublishedEntry":{const{collection:e,slug:r}=t.params,n=(0,a().oK)(e,r),o=(0,a().zB)(n);await Y(s)===o&&await s.checkoutLocalBranch(c),await s.branch(["-D",o]),i.json({message:\`deleted branch: ${o}\`});break}case"persistEntry":{const{cmsLabelPrefix:r,entry:n,dataFiles:o=[n],assets:l,options:u}=t.params,p=!1!==u?.hasSubfolders;if(u.useWorkflow){const t=o[0].slug,n=u.collectionName,i=(0,a().oK)(n,t),d=(0,a().zB)(i);await J(s,c,async()=>{const t=await Z(s,d);t?await s.checkout(d):await s.checkoutLocalBranch(d),await async function(e,t){const a=await e.raw(["config","commit.gpgsign"]);try{"true"===a&&await e.addConfig("commit.gpgsign","false"),await e.rebase([t,"--no-verify"])}finally{"true"===a&&await e.addConfig("commit.gpgsign",a)}}(s,c);const n=(await ee(s,c,d)).filter(e=>e.binary&&!l.map(e=>e.path).includes(e.path));if(await Promise.all(n.map(async t=>m.promises.unlink(await B(e,t.path)))),await X(s,e,o,l,u.commitMessage,p),!t){const e=(0,a().cD)(u.status,r||"");await s.addConfig(Q(d),e)}})}else await J(s,c,async()=>{await X(s,e,o,l,u.commitMessage,p)});i.json({message:"entry persisted"});break}case"updateUnpublishedEntryStatus":{const{collection:e,slug:r,newStatus:n,cmsLabelPrefix:o}=t.params,l=(0,a().oK)(e,r),u=(0,a().zB)(l),p=(0,a().cD)(n,o||"");await s.addConfig(Q(u),p),i.json({message:\`${c} description was updated to ${p}\`});break}case"publishUnpublishedEntry":{const{collection:e,slug:r}=t.params,n=(0,a().oK)(e,r),o=(0,a().zB)(n);await async function(e,t,a){const s=await e.raw(["config","commit.gpgsign"]);try{"true"===s&&await e.addConfig("commit.gpgsign","false"),await e.mergeFromTo(t,a)}finally{"true"===s&&await e.addConfig("commit.gpgsign",s)}}(s,o,c),await s.deleteLocalBranch(o),i.json({message:\`branch ${o} merged to ${c}\`});break}case"getMedia":{const{mediaFolder:a}=t.params,r=await J(s,c,async()=>{const t=await \_(e,a,"",1);return await Promise.all(t.map(t=>H(e,t)))});i.json(r);break}case"getMediaFile":{const{path:a}=t.params,r=await J(s,c,()=>H(e,a));i.json(r);break}case"persistMedia":{const{asset:a,options:{commitMessage:r}}=t.params,n=await J(s,c,async()=>(await I(e,a.path,Buffer.from(a.content,a.encoding)),await V(s,r),H(e,a.path)));i.json(n);break}case"deleteFile":{const{path:a,options:{commitMessage:r}}=t.params;await J(s,c,async()=>{await R(e,a),await V(s,r)}),i.json({message:\`deleted file ${a}\`});break}case"deleteFiles":{const{paths:a,options:{commitMessage:r}}=t.params;await J(s,c,async()=>{await Promise.all(a.map(t=>R(e,t))),await V(s,r)}),i.json({message:\`deleted files ${a.join(", ")}\`});break}case"getDeployPreview":i.json(null);break;default:{const e=\`Unknown action ${t.action}\`;i.status(422).json({error:e});break}}}catch(e){t.error(\`Error handling ${JSON.stringify(n.body)}: ${e instanceof Error?e.message:"Unknown error"}\`),i.status(500).json({error:"Unknown error"})}finally{o&&o()}}}({repoPath:r,logger:s})),s.info(\`Decap CMS Git Proxy Server configured with ${r}\`)}async function ae(e,t){const{logger:a}=t,s=h().resolve(process.env.GIT_REPO_DIRECTORY||process.cwd());e.post("/api/v1",F(function({repoPath:e}){return q({path:U(e)})}({repoPath:s}))),e.post("/api/v1",function({repoPath:e,logger:t}){return async function(a,s){try{const{body:t}=a;switch(t.action){case"info":s.json({repo:h().basename(e),publish_modes:["simple"],type:"local_fs"});break;case"entriesByFolder":{const a=t.params,{folder:r,extension:n,depth:i}=a,o=await \_(e,r,n,i).then(t=>A(e,t.map(e=>({path:e}))));s.json(o);break}case"entriesByFiles":{const a=t.params,r=await A(e,a.files);s.json(r);break}case"getEntry":{const a=t.params,[r]=await A(e,[{path:a.path}]);s.json(r);break}case"persistEntry":{const{entry:a,dataFiles:r=[a],assets:n,options:i}=t.params,o=!1!==i?.hasSubfolders;await Promise.all(r.map(t=>I(e,t.path,t.raw))),await Promise.all(n.map(t=>I(e,t.path,Buffer.from(t.content,t.encoding)))),r.every(e=>e.newPath)&&await Promise.all(r.map(t=>C(e,t.path,t.newPath,o))),s.json({message:"entry persisted"});break}case"getMedia":{const{mediaFolder:a}=t.params,r=await \_(e,a,"",1),n=await Promise.all(r.map(t=>H(e,t)));s.json(n);break}case"getMediaFile":{const{path:a}=t.params,r=await H(e,a);s.json(r);break}case"persistMedia":{const{asset:a}=t.params;await I(e,a.path,Buffer.from(a.content,a.encoding));const r=await H(e,a.path);s.json(r);break}case"deleteFile":{const{path:a}=t.params;await R(e,a),s.json({message:\`deleted file ${a}\`});break}case"deleteFiles":{const{paths:a}=t.params;await Promise.all(a.map(t=>R(e,t))),s.json({message:\`deleted files ${a.join(", ")}\`});break}case"getDeployPreview":s.json(null);break;default:{const e=\`Unknown action ${t.action}\`;s.status(422).json({error:e});break}}}catch(e){t.error(\`Error handling ${JSON.stringify(a.body)}: ${e instanceof Error?e.message:"Unknown error"}\`),s.status(500).json({error:"Unknown error"})}}}({repoPath:s,logger:a})),a.info(\`Decap CMS File System Proxy Server configured with ${s}\`)}const se=require("winston");var re=e.n(se);const{combine:ne,colorize:ie,simple:oe}=re().format;function ce({level:e}){return re().createLogger({level:e,format:ne(ie(),oe()),transports:[new(re().transports.Console)]})}const le=require("dotenv");var ue=e.n(le);const pe={host:"BIND_HOST",mode:"MODE",dir:"GIT_REPO_DIRECTORY",origin:"ORIGIN",logLevel:"LOG_LEVEL"};async function de(e={}){ue().config(),void 0!==e.port&&(process.env.PORT=String(e.port));for(const[t,a]of Object.entries(pe)){const s=e[t];void 0!==s&&(process.env[a]=s)}const t=r()(),a=parseInt(process.env.PORT||"8081",10),s=process.env.BIND_HOST,n=ce({level:process.env.LOG_LEVEL||"info"}),i={logger:n};p(t,i);const o=process.env.MODE||"fs";if("fs"===o)await ae(t,i);else{if("git"!==o)throw new Error(\`Unknown proxy mode '${o}'. Use fs or git.\`);await te(t,i)}if(s){const e=await he(t,a,s);return n.info(\`Decap CMS Proxy Server listening on ${s}:${a}\`),u(s)||n.warn(\`The proxy has no authentication: anyone who can reach ${s}:${a} can read and write files in your repository\`),e}const c=await he(t,a,"127.0.0.1");try{const e=await he(t,c.address().port,"::1");c.on("close",()=>e.close())}catch(e){if(!["EADDRNOTAVAIL","EAFNOSUPPORT"].includes(e.code))throw c.close(),e}return n.info(\`Decap CMS Proxy Server listening on port ${a} (this machine only; pass --host 0.0.0.0 to expose it)\`),c}function he(e,t,a){return new Promise((s,r)=>{const n=e.listen(t,a,()=>s(n));n.on("error",e=>{"EADDRINUSE"===e.code?r(new Error(\`Port ${t} is already in use; pass --port \<other>\`)):r(e)})})}function me(e){return{logger:ce({level:e.logLevel||"info"})}}async function we(e,t={}){const a=me(t);p(e,a),await te(e,a)}async function fe(e,t={}){const a=me(t);p(e,a),await ae(e,a)}module.exports=t})();\
+2-//# sourceMappingURL=dev.cjs.map\
+\
+\=== DEV SERVER DOCUMENTATION ===\
+\# @decap/cli\
+\
+The Decap command line, installed as the \`decap\` command. It runs the local proxy server for editing a site on your own machine, manages [Decap Turbo]\(https\://turbo.decapcms.org), and connects AI agents to Turbo over MCP. Turbo commands go through the Turbo API with a personal access token, so they can never do more than you can in the dashboard.\
+\
+\> \*\*Experimental.\*\* \`decap dev\` is the stable replacement for \`npx decap-server\`. Everything else (\`login\`, \`whoami\`, \`logout\`, \`mcp\` and the Turbo commands) talks to the Decap Turbo API, which is in preview: commands, flags and output may change between releases without a major version bump. Pin an exact version in scripts and CI.\
+\
+Run it with \`npx @decap/cli \<command>\`, or install it globally (\`npm install -g @decap/cli\`) to type \`decap\`. \`npx decap\` does not run this package; always name \`@decap/cli\`. It needs Node 20 or later. Product documentation: [CLI and AI agents]\(https\://decapcms.org/docs/turbo-cli-and-agents/).\
+\
+\## Local development: \`decap dev\`\
+\
+Runs the proxy server for Decap's \`proxy\` backend, so the CMS reads and writes the repository on disk. This was \`npx decap-server\`, which still works and runs the same server.\
+\
+\`\`\`sh\
+npx @decap/cli dev                 # serve the current directory on port 8081\
+npx @decap/cli dev --mode git      # commit changes, with editorial workflow support\
+npx @decap/cli dev --port 8082 --dir ../my-site\
+\`\`\`\
+\
+Point the CMS at it:\
+\
+\`\`\`yaml\
+local_backend: true\
+\`\`\`\
+\
+or, explicitly:\
+\
+\`\`\`yaml\
+backend:\
+&#x20; name: proxy\
+&#x20; proxy_url: http\://localhost:8081/api/v1\
+\`\`\`\
+\
+Each flag overrides an environment variable, also read from a \`.env\` file in the working directory: \`--port\` (\`PORT\`, default 8081), \`--host\` (\`BIND_HOST\`, default this machine only; the server has no authentication, so only pass \`0.0.0.0\` or another network address on a network you trust, e.g. inside a container), \`--mode\` (\`MODE\`: \`fs\` or \`git\`, default \`fs\`), \`--dir\` (\`GIT_REPO_DIRECTORY\`, default the current directory), \`--origin\` (\`ORIGIN\`, the CMS origin allowed to call the server, default localhost) and \`--log-level\` (\`LOG_LEVEL\`, default \`info\`).\
+\
+To mount the proxy endpoints on your own Express app instead:\
+\
+\`\`\`js\
+const { registerLocalFs, registerLocalGit } = require('@decap/cli/dev');\
+\
+await registerLocalFs(app); // or registerLocalGit(app)\
+\`\`\`\
+\
+\## Sign in\
+\
+\`\`\`sh\
+npx @decap/cli login          # opens the browser; approve, and a token is stored\
+npx @decap/cli login --admin  # also request admin scope (manage sites and members)\
+npx @decap/cli whoami\
+npx @decap/cli logout         # revokes the token and forgets it\
+\`\`\`\
+\
+The token is stored in \`\~/.config/decap/credentials.json\` (mode 0600). In CI, set \`DECAP_TOKEN\` to a token created under \*\*API tokens\*\* in the dashboard instead. Set \`DECAP_NO_BROWSER\` to have \`login\` skip launching a browser, for a machine with none to open; it still prints the approval URL to copy elsewhere.\
+\
+\## Manage Turbo\
+\
+Every Turbo API operation is a command. \`decap --help\` lists them; \`decap \<command> --help\` shows its flags.\
+\
+\`\`\`sh\
+decap orgs list\
+decap sites list --org \<org-id>\
+decap sites create --org \<org-id> --name "Marketing site" --repo acme/marketing\
+decap sites update --site \<site-id> --branch develop\
+decap cache clear --site \<site-id>\
+decap deploys list --site \<site-id> --limit 5\
+decap members invite --org \<org-id> --email someone@example.com\
+decap members set-role --org \<org-id> --member someone@example.com --role owner\
+decap site-members add --site \<site-id> --member someone@example.com\
+\`\`\`\
+\
+Members can be named by email or user id. Add \`--json\` for machine-readable output. Commands that change something need a token with admin scope (\`decap login --admin\`) and an organization owner behind it, the same as in the dashboard.\
+\
+\## Edit the open entry\
+\
+When you have an entry open in a Turbo-backed CMS, an agent (or you) can change its fields there without saving: the change appears highlighted in your editor, for you to review and save.\
+\
+\`\`\`sh\
+decap editor list                                  # entries you have open, with their fields and values\
+decap editor set --session \<id> --fields '{"title": "New title", "seo.description": "…"}'\
+decap editor open --site \<site-id> --collection posts --slug hello   # the CMS link for an entry\
+\`\`\`\
+\
+The editor bridge is experimental and off by default: turn it on for a site with \`editor_bridge: true\` under \`backend\` in config.yml. While it is on, the CMS shows a small "Agent bridge on" badge while an entry is open; its × turns the bridge off for that tab.\
+\
+\## Use it from an AI agent\
+\
+\`decap mcp\` is a local MCP server. Sign in once with \`login\`, then add it to your agent.\
+\
+\*\*Claude Code\*\*\
+\
+\`\`\`sh\
+claude mcp add decap -- npx -y @decap/cli mcp\
+\`\`\`\
+\
+\*\*Claude Desktop, Cursor, and other clients that take a JSON config\*\*\
+\
+\`\`\`json\
+{\
+&#x20; "mcpServers": {\
+&#x20;   "decap": { "command": "npx", "args": ["-y", "@decap/cli", "mcp"] }\
+&#x20; }\
+}\
+\`\`\`\
+\
+\## Developing\
+\
+The API contract (operations, input schemas, MCP tool metadata) is the [\`decap-turbo-api\`]\(../decap-turbo-api) package, shared with the Turbo server. It is bundled into \`dist/cli.cjs\` at build time, so the published CLI does not depend on it at runtime.\
+\
+\`\`\`sh\
+pnpm install            # from the repository root\
+pnpm --filter @decap/cli build   # dist/cli.cjs\
+pnpm --filter @decap/cli test\
+pnpm run type-check     # from the repository root\
+\`\`\`\
+\
+Against a local Turbo (the Turbo app on port 4321):\
+\
+\`\`\`sh\
+node dist/cli.cjs login --api-url http\://localhost:4321\
+node dist/cli.cjs whoami\
+\`\`\`\
+\
+To try changes to the CLI with an agent, point the agent at the local build. The stored credentials remember the API URL, so no extra env is needed:\
+\
+\`\`\`sh\
+claude mcp add decap-local --scope user -- node /absolute/path/to/decap-cms/packages/decap/dist/cli.cjs mcp\
+\`\`\`\
+\
+\`claude mcp add\` defaults to the current project's scope; \`--scope user\` makes it available in every session. Start a new Claude Code session afterwards: MCP servers are loaded at startup.\
+\
+\=== CLI ARGUMENT HANDLING ===\
+1-#!/usr/bin/env node\
+2:(()=>{"use strict";var e={669(e){e.exports=require("@hapi/joi")},354(e){e.exports=require("async-mutex")},577(e){e.exports=require("cors")},818(e){e.exports=require("dotenv")},252(e){e.exports=require("express")},96(e){e.exports=require("morgan")},807(e){e.exports=require("simple-git")},280(e){e.exports=require("what-the-diff")},124(e){e.exports=require("winston")},982(e){e.exports=require("crypto")},896(e){e.exports=require("fs")},928(e){e.exports=require("path")}};const t={};function n(i){const o=t[i];if(void 0!==o)return o.exports;const r=t[i]={exports:{}};return e[i]\(r,r.exports,n),r.exports}n.m=e,n.n=e=>{const t=e&&e.\_\_esModule?()=>e.default:()=>e;return n.d(t,{a:t}),t},n.d=(e,t)=>{for(var i in t)n.o(t,i)&&!n.o(e,i)&&Object.defineProperty(e,i,{enumerable:!0,get:t[i]})},n.f={},n.e=e=>{const t=[];return n.f.require(e,t),Promise.all(t)},n.u=e=>"chunks/"+e+".cjs",n.o=(e,t)=>Object.prototype.hasOwnProperty.call(e,t),(()=>{const e={27:1};n.f.require=(t,i)=>{if(!e[t]){const i=require("./"+n.u(t));e[t]||(t=>{const i=t.modules,o=t.ids,r=t.runtime;for(var s in i)n.o(i,s)&&(n.m[s]=i[s]);r&&r(n);for(var a=0;a\<o.length;a++)e[o[a]]=1})(i)}}})();const i={type:"object",properties:{},additionalProperties:!1},o="^[0-9a-fA-F-]{36}$",r={type:"string",pattern:o,description:"Organization id (see list_orgs)"},s={type:"string",pattern:o,description:"Site id (see list_sites)"},a={type:"string",minLength:3,maxLength:320,description:"The member, by user id or email address"},l={name:{type:"string",minLength:1,maxLength:200,description:"Display name"},provider:{type:"string",enum:["github","gitlab"],description:"Git provider, default github"},repo:{type:"string",maxLength:300,description:"owner/name on GitHub, group/project on GitLab. The org must have that provider connected."},branch:{type:"string",maxLength:250,description:"Branch the CMS edits, default main"},config_path:{type:"string",maxLength:500,description:"Path to config.yml in the repo, default admin/config.yml"},admin_interface_url:{type:"string",maxLength:2e3,description:"Where the CMS admin is served, e.g. https\://example.com/admin/. Several patterns separated by commas or newlines; \* wildcards allowed in the host."}},c={me:{id:"me",method:"GET",path:"/me",summary:"Who the caller is: the Turbo user behind the token, the token itself, and the organizations they belong to with their role in each.",auth:"token",scope:"editor",input:i,mcp:{name:"whoami",title:"Who am I in Decap Turbo",readOnly:!0}},cliToken:{id:"cliToken",method:"POST",path:"/cli/token",summary:"Trade the one-time code from \`decap login\` and its PKCE verifier for a personal access token.",auth:"none",input:{type:"object",properties:{code:{type:"string",pattern:"^[A-Za-z0-9\_-]{43}$",description:"Code delivered to the loopback callback"},code_verifier:{type:"string",pattern:"^[A-Za-z0-9.\_\~-]{43,128}$",description:"PKCE verifier whose S256 challenge was sent to /cli/authorize"}},required:["code","code_verifier"],additionalProperties:!1}},revokeCurrentToken:{id:"revokeCurrentToken",method:"POST",path:"/cli/logout",summary:"Revoke the token making this request. Used by \`decap logout\`.",auth:"token",scope:"editor",input:i},listOrgs:{id:"listOrgs",method:"GET",path:"/orgs",summary:"The organizations the caller belongs to, with their role and plan in each.",auth:"token",scope:"editor",input:i,mcp:{name:"list_orgs",title:"List my organizations",readOnly:!0},cli:{command:["orgs","list"],columns:["id","name","role","plan"]}},getOrg:{id:"getOrg",method:"GET",path:"/orgs/{org_id}",summary:"One organization: plan, the caller’s role, and how many sites and seats it uses out of its limits.",auth:"token",scope:"editor",input:{type:"object",properties:{org_id:r},required:["org_id"],additionalProperties:!1},mcp:{name:"get_org",title:"Get an organization",readOnly:!0},cli:{command:["orgs","get"]}},listSites:{id:"listSites",method:"GET",path:"/orgs/{org_id}/sites",summary:"Every site in an organization, with the caller’s own content role on each (null when they have no access to its content).",auth:"token",scope:"editor",input:{type:"object",properties:{org_id:r},required:["org_id"],additionalProperties:!1},mcp:{name:"list_sites",title:"List sites",readOnly:!0},cli:{command:["sites","list"],columns:["id","name","repo","branch","my_role","is_locked"]}},getSite:{id:"getSite",method:"GET",path:"/sites/{site_id}",summary:"One site: its repository, branch, config path, admin URL and lock state.",auth:"token",scope:"editor",input:{type:"object",properties:{site_id:s},required:["site_id"],additionalProperties:!1},mcp:{name:"get_site",title:"Get a site",readOnly:!0},cli:{command:["sites","get"]}},createSite:{id:"createSite",method:"POST",path:"/orgs/{org_id}/sites",summary:"Create a site in an organization. Organization owners only; counts against the plan’s site limit. The creator gets full content access.",auth:"token",scope:"admin",input:{type:"object",properties:{org_id:r,...l},required:["org_id","name"],additionalProperties:!1},mcp:{name:"create_site",title:"Create a site",readOnly:!1,destructive:!1},cli:{command:["sites","create"]}},updateSite:{id:"updateSite",method:"PATCH",path:"/sites/{site_id}",summary:"Change a site’s name, repository, branch, config path or admin URL. Only the fields sent change. Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{site_id:s,...l},required:["site_id"],additionalProperties:!1},mcp:{name:"update_site",title:"Update a site",readOnly:!1,destructive:!1},cli:{command:["sites","update"]}},clearCache:{id:"clearCache",method:"POST",path:"/sites/{site_id}/cache/clear",summary:"Clear a site’s content cache. It repopulates from the repository on the next CMS load. Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{site_id:s},required:["site_id"],additionalProperties:!1},mcp:{name:"clear_cache",title:"Clear a site’s content cache",readOnly:!1,destructive:!1},cli:{command:["cache","clear"]}},listDeploys:{id:"listDeploys",method:"GET",path:"/sites/{site_id}/deploys",summary:"A site’s most recent deploys, newest first, as reported by its host or git provider.",auth:"token",scope:"editor",input:{type:"object",properties:{site_id:s,limit:{type:"integer",minimum:1,maximum:50,description:"How many, default 10"}},required:["site_id"],additionalProperties:!1},mcp:{name:"list_deploys",title:"List recent deploys",readOnly:!0},cli:{command:["deploys","list"],columns:["state","commit_sha","target","updated_at","url"]}},listMembers:{id:"listMembers",method:"GET",path:"/orgs/{org_id}/members",summary:"An organization’s members and their roles. Pending invitations are included for organization owners.",auth:"token",scope:"editor",input:{type:"object",properties:{org_id:r},required:["org_id"],additionalProperties:!1},mcp:{name:"list_members",title:"List organization members",readOnly:!0},cli:{command:["members","list"],columns:["email","role","user_id"]}},inviteMember:{id:"inviteMember",method:"POST",path:"/orgs/{org_id}/invitations",summary:"Invite someone to an organization by email; they get an email with a link. Optionally give them full content access to some sites. Organization owners only; counts against the plan’s seat limit.",auth:"token",scope:"admin",input:{type:"object",properties:{org_id:r,email:{type:"string",minLength:3,maxLength:320,description:"Who to invite"},role:{type:"string",enum:["owner","member"],description:"Organization role, default member"},site_ids:{type:"string",maxLength:4e3,description:"Comma-separated site ids to give full content access to on acceptance"}},required:["org_id","email"],additionalProperties:!1},mcp:{name:"invite_member",title:"Invite a member",readOnly:!1,destructive:!1},cli:{command:["members","invite"]}},resendInvitation:{id:"resendInvitation",method:"POST",path:"/orgs/{org_id}/invitations/{invitation_id}/resend",summary:"Send a pending invitation again with a fresh link; the old link stops working. Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{org_id:r,invitation_id:{type:"string",pattern:o,description:"Invitation id (see list_members)"}},required:["org_id","invitation_id"],additionalProperties:!1},mcp:{name:"resend_invitation",title:"Resend an invitation",readOnly:!1,destructive:!1},cli:{command:["invitations","resend"]}},revokeInvitation:{id:"revokeInvitation",method:"DELETE",path:"/orgs/{org_id}/invitations/{invitation_id}",summary:"Revoke a pending invitation so its link stops working. Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{org_id:r,invitation_id:{type:"string",pattern:o,description:"Invitation id (see list_members)"}},required:["org_id","invitation_id"],additionalProperties:!1},mcp:{name:"revoke_invitation",title:"Revoke an invitation",readOnly:!1,destructive:!0},cli:{command:["invitations","revoke"]}},setMemberRole:{id:"setMemberRole",method:"PATCH",path:"/orgs/{org_id}/members/{member}",summary:"Make an organization member an owner or a member. The last owner cannot be demoted. Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{org_id:r,member:a,role:{type:"string",enum:["owner","member"],description:"The new organization role"}},required:["org_id","member","role"],additionalProperties:!1},mcp:{name:"set_member_role",title:"Change a member’s organization role",readOnly:!1,destructive:!1},cli:{command:["members","set-role"]}},removeMember:{id:"removeMember",method:"DELETE",path:"/orgs/{org_id}/members/{member}",summary:"Remove someone from an organization, and with it their access to its sites. The last owner cannot be removed. Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{org_id:r,member:a},required:["org_id","member"],additionalProperties:!1},mcp:{name:"remove_member",title:"Remove an organization member",readOnly:!1,destructive:!0},cli:{command:["members","remove"]}},listSiteMembers:{id:"listSiteMembers",method:"GET",path:"/sites/{site_id}/members",summary:"Who has content access to a site, with each member’s role and any per-collection overrides. Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{site_id:s},required:["site_id"],additionalProperties:!1},mcp:{name:"list_site_members",title:"List a site’s members",readOnly:!0},cli:{command:["site-members","list"],columns:["email","role","user_id"]}},addSiteMember:{id:"addSiteMember",method:"POST",path:"/sites/{site_id}/members",summary:"Give an organization member content access to a site, with a site role (default Full access). Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{site_id:s,member:a,site_role_id:{type:"string",pattern:o,description:"Site role id (see list_roles), default Full access"}},required:["site_id","member"],additionalProperties:!1},mcp:{name:"add_site_member",title:"Add a site member",readOnly:!1,destructive:!1},cli:{command:["site-members","add"]}},setSiteMemberRole:{id:"setSiteMemberRole",method:"PATCH",path:"/sites/{site_id}/members/{member}",summary:"Put a site member on a different site role, replacing any per-collection overrides. Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{site_id:s,member:a,site_role_id:{type:"string",pattern:o,description:"Site role id (see list_roles)"}},required:["site_id","member","site_role_id"],additionalProperties:!1},mcp:{name:"set_site_member_role",title:"Change a site member’s role",readOnly:!1,destructive:!1},cli:{command:["site-members","set-role"]}},removeSiteMember:{id:"removeSiteMember",method:"DELETE",path:"/sites/{site_id}/members/{member}",summary:"Remove someone’s content access to a site. They stay in the organization. Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{site_id:s,member:a},required:["site_id","member"],additionalProperties:!1},mcp:{name:"remove_site_member",title:"Remove a site member",readOnly:!1,destructive:!0},cli:{command:["site-members","remove"]}},listRoles:{id:"listRoles",method:"GET",path:"/sites/{site_id}/roles",summary:"A site’s roles: the built-in Full access role and any custom ones, each with its per-collection access. Organization owners only.",auth:"token",scope:"admin",input:{type:"object",properties:{site_id:s},required:["site_id"],additionalProperties:!1},mcp:{name:"list_roles",title:"List a site’s roles",readOnly:!0},cli:{command:["roles","list"],columns:["id","name","is_builtin"]}},getOpenEditor:{id:"getOpenEditor",method:"GET",path:"/editor/sessions",summary:"The entries the caller has open in the CMS right now, each with its fields and current, unsaved values. Call this before set_fields to get the session id and see what is on screen.",auth:"token",scope:"editor",input:{type:"object",properties:{site_id:{...s,description:"Only editors open on this site"}},additionalProperties:!1},mcp:{name:"get_open_editor",title:"Read the entry open in the CMS",readOnly:!0},cli:{command:["editor","list"],columns:["session_id","site_name","collection","slug","updated_at"]}},setFields:{id:"setFields",method:"POST",path:"/editor/sessions/{session_id}/fields",summary:"Change fields in an entry open in the CMS, without saving: the changes appear in the person’s editor, highlighted, for them to review and save. \`fields\` maps a field name, or a dotted path into an object or list (seo.description, tags.0), to its new value; markdown fields take a markdown string. Waits a few seconds for the editor to apply them and reports which paths applied.",auth:"token",scope:"editor",input:{type:"object",properties:{session_id:{type:"string",pattern:o,description:"Editor session id (see get_open_editor)"},fields:{type:"object",additionalProperties:!0,description:'New values keyed by field path, e.g. {"title": "…", "seo.description": "…"}'},locale:{type:"string",maxLength:20,description:"Another locale of an i18n collection to write to; the default locale otherwise"}},required:["session_id","fields"],additionalProperties:!1},mcp:{name:"set_fields",title:"Set fields in the open editor",readOnly:!1,destructive:!1},cli:{command:["editor","set"]}},openInEditor:{id:"openInEditor",method:"GET",path:"/sites/{site_id}/editor-url",summary:"The CMS address of a site, or of one collection or entry in it, for the person to open in their browser — the editor must be open before set_fields can change it.",auth:"token",scope:"editor",input:{type:"object",properties:{site_id:s,collection:{type:"string",maxLength:200,description:"Collection name, to open its list or one of its entries"},slug:{type:"string",maxLength:500,description:"Entry slug (or file name in a file collection); omit for a new entry"},new_entry:{type:"boolean",description:"Open a new, empty entry in the collection"}},required:["site_id"],additionalProperties:!1},mcp:{name:"open_in_editor",title:"Get the CMS link for an entry",readOnly:!0},cli:{command:["editor","open"]}}};function d(e){return e.replace(/\_id$/,"").replace(/\_/g,"-")}function p(e,t){if(null===t||"object"!=typeof t||Array.isArray(t))return{ok:!1,errors:["Body must be a JSON object."]};const n=[],i=t;for(const t of Object.keys(i))t in e.properties||n.push(\`Unknown field "${t}".\`);for(const t of e.required??[])void 0!==i[t]&&null!==i[t]||n.push(\`"${t}" is required.\`);for(const[t,o]of Object.entries(e.properties)){const e=i[t];if(null!=e)if("string"===o.type){if("string"!=typeof e){n.push(\`"${t}" must be a string.\`);continue}void 0!==o.minLength&&e.length\<o.minLength&&n.push(\`"${t}" is too short.\`),void 0!==o.maxLength&&e.length>o.maxLength&&n.push(\`"${t}" is too long.\`),void 0===o.pattern||new RegExp(o.pattern).test(e)||n.push(\`"${t}" is malformed.\`),void 0===o.enum||o.enum.includes(e)||n.push(\`"${t}" must be one of: ${o.enum.join(", ")}.\`)}else if("integer"===o.type||"number"===o.type){if("number"!=typeof e||Number.isNaN(e)||"integer"===o.type&&!Number.isInteger(e)){n.push(\`"${t}" must be ${"integer"===o.type?"an integer":"a number"}.\`);continue}void 0!==o.minimum&&e\<o.minimum&&n.push(\`"${t}" must be at least ${o.minimum}.\`),void 0!==o.maximum&&e>o.maximum&&n.push(\`"${t}" must be at most ${o.maximum}.\`)}else"boolean"===o.type?"boolean"!=typeof e&&n.push(\`"${t}" must be true or false.\`):"object"===o.type&&("object"!=typeof e||Array.isArray(e))&&n.push(\`"${t}" must be a JSON object.\`)}return n.length?{ok:!1,errors:n}:{ok:!0,value:i}}const m="0.2.0";class u extends Error{constructor(e,t,n){super(n),this.name="ApiError",this.status=e,this.code=t}}class h{constructor(e,t,n="cli"){this.apiUrl=e,this.token=t,this.client=n}async call(e,t={}){if("token"===e.auth&&!this.token)throw new u(401,"not_logged_in","Not signed in. Run \`npx @decap/cli login\` in a terminal.");const n=function(e,t){const n=new Set(function(e){return[...e.path.matchAll(/\\{(\w+)\\}/g)].map(e=>e[1])}(e)),i=e.path.replace(/\\{(\w+)\\}/g,(e,n)=>{const i=t[n];if(null==i||""===i)throw new Error(\`Missing path parameter "${n}".\`);return encodeURIComponent(String(i))}),o=Object.fromEntries(Object.entries(t).filter(([e,t])=>!n.has(e)&&null!=t));return"GET"===e.method||"DELETE"===e.method?{path:i,query:Object.fromEntries(Object.entries(o).map(([e,t])=>[e,String(t)])),body:null}:{path:i,query:{},body:o}}(e,t),i=new URL(\`${this.apiUrl}/api/v1${n.path}\`);for(const[e,t]of Object.entries(n.query))i.searchParams.set(e,t);const o={accept:"application/json","user-agent":\`decap-cli/${m} (${this.client})\`,"x-decap-client":this.client};let r,s;"token"===e.auth&&this.token&&(o.authorization=\`Bearer ${this.token}\`),"GET"!==e.method&&(o["content-type"]="application/json",n.body&&(r=JSON.stringify(n.body)));try{s=await fetch(i,{method:e.method,headers:o,body:r,redirect:"manual"})}catch(e){throw new u(0,"network_error",\`Could not reach ${this.apiUrl}: ${e.message}\`)}if(204===s.status)return;const a=await s.text();let l=null;try{l=a?JSON.parse(a):null}catch{}if(!s.ok){const t=l?.error;throw new u(s.status,t?.code??"http_error",t?.message??\`${e.method} ${i.pathname} answered ${s.status}.\`)}if(null===l)throw new u(s.status,"bad_response",\`${i.pathname} did not answer with JSON. Is ${this.apiUrl} a Turbo API?\`);return l}async assertCliApi(){const e=\`/api/v1${c.me.path}\`;let t,n;try{t=await fetch(\`${this.apiUrl}${e}\`,{headers:{accept:"application/json","user-agent":\`decap-cli/${m} (${this.client})\`,"x-decap-client":this.client},redirect:"manual"})}catch(e){throw new u(0,"network_error",\`Could not reach ${this.apiUrl}: ${e.message}\`)}try{n=JSON.parse(await t.text())?.error}catch{}if("string"!=typeof n?.code||"string"!=typeof n?.message)throw new u(t.status,"cli_unsupported",\`${this.apiUrl} does not support the decap CLI yet: GET ${e} answered ${t.status} without the API’s error shape. Pass --api-url (or set DECAP_API_URL) to sign in to a Turbo instance that does.\`)}}const g=["admin","json","help","version"],y=new Set(["api-url",...g]),f={dev:new Set(["port","host","mode","dir","origin","log-level","help","version"]),login:new Set(["admin","api-url","help","version"]),logout:new Set(["api-url","help","version"]),whoami:new Set(["api-url","json","help","version"]),mcp:new Set(["api-url","help","version"])};function b(){return Object.values(c).filter(e=>e.cli)}function v(e,t,n){const i=\`--${d(e)}\`;if("boolean"===t.type)return!0===n||"true"===n;if(!0===n)throw new Error(\`${i} needs a value.\`);if("object"===t.type)try{return JSON.parse(String(n))}catch{throw new Error(\`${i} must be JSON, e.g. ${i} '{"title": "Hello"}'.\`)}if("integer"===t.type||"number"===t.type){const e=Number(n);if(Number.isNaN(e))throw new Error(\`${i} must be a number.\`);return e}return n}function w(e){return null==e||""===e?"-":Array.isArray(e)?e.length?e.join(", "):"-":"object"==typeof e?JSON.stringify(e):String(e)}function \_(e,t){if(0===e.length)return"(none)";const n=t??Object.keys(e[0]).filter(t=>"object"!=typeof e[0][t]),i=n.map(t=>Math.max(t.length,...e.map(e=>w(e[t]).length)));function o(e){return e.map((e,t)=>e.padEnd(i[t])).join(" ").trimEnd()}return[o(n.map(e=>e.toUpperCase())),...e.map(e=>o(n.map(t=>w(e[t]))))].join("\n")}const k={h:"help",v:"version"};const $=require("node:fs");var O=n.n($);const j=require("node:os");var S=n.n(j);const E=require("node:path");var x=n.n(E);function P(){const e=process.env.XDG_CONFIG_HOME||x().join(S().homedir(),".config");return x().join(e,"decap","credentials.json")}function T(){try{return JSON.parse(O().readFileSync(P(),"utf8"))}catch{return null}}function C(e={}){const t=T(),n=(e.apiUrl||process.env.DECAP_API_URL||t?.apiUrl||"https\://turbo.decapcms.org").replace(/\\/+$/,"");return{apiUrl:n,token:(process.env.DECAP_TOKEN||null)??(t&&t.apiUrl===n?t.token:null),stored:t}}const q=require("node:crypto");var L=n.n(q);const U=require("node:http");var A=n.n(U);const R=require("node:child_process");function z(){}async function M(e){const t=T();await new h(e.apiUrl,null).assertCliApi();const n=L().randomBytes(32).toString("base64url"),i=L().createHash("sha256").update(n).digest("base64url"),o=L().randomBytes(24).toString("base64url"),{server:r,port:s,result:a}=await(l=o,new Promise((e,t)=>{let n;const i=new Promise((e,t)=>{n={resolve:e,reject:t}}),o=A().createServer((e,t)=>{const i=new URL(e.url??"/","http\://127.0.0.1");if("/callback"!==i.pathname)return void t.writeHead(404).end();function o(e,n,i){t.writeHead(e,{"content-type":"text/html; charset=utf-8"}).end(function(e,t){return\`\<!doctype html>\<html>\<head>\<meta charset="utf-8">\<title>${e}\</title>\n\<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#222}h1{font-size:1.4rem}\</style>\n\</head>\<body>\<h1>${e}\</h1>\<p>${t}\</p>\</body>\</html>\`}(n,i))}if(i.searchParams.get("state")!==l)return void o(400,"Login link mismatch","This does not match the login running in your terminal.");const r=i.searchParams.get("error");if(r)return o(200,"Login cancelled","You can close this tab."),void n.reject(new u(0,r,"access_denied"===r?"Login was denied in the browser.":\`Login failed: ${r}\`));const s=i.searchParams.get("code");s?(o(200,"decap is signed in","You can close this tab and return to your terminal."),n.resolve(s)):o(400,"Login failed","The callback carried no code. Run decap login again.")}),r=setTimeout(()=>n.reject(new u(0,"timeout","Timed out waiting for approval in the browser.")),3e5);i.finally(()=>clearTimeout(r)).catch(z),o.on("error",t),o.listen(0,"127.0.0.1",()=>{const n=o.address();n&&"string"!=typeof n?e({server:o,port:n.port,result:i}):t(new Error("Could not open a local port for the login callback."))})}));var l;const d=new URL(\`${e.apiUrl}/cli/authorize\`);let p;d.searchParams.set("port",String(s)),d.searchParams.set("state",o),d.searchParams.set("code_challenge",i),d.searchParams.set("code_challenge_method","S256"),d.searchParams.set("name",function(e=S().hostname()){return e.replace(/\\.(local|localdomain|lan|home)$/i,"").split(".")[0]||"unknown device"}()),e.admin&&d.searchParams.set("scope","admin"),console.log("Opening your browser to approve this device:"),console.log(\`\n  ${d}\n\`),console.log("If it does not open, copy the link above into a browser where you are signed in to Decap Turbo."),(e.openBrowser??D)(d.toString());try{p=await a}finally{r.close()}const m=new h(e.apiUrl,null),g=await m.call(c.cliToken,{code:p,code_verifier:n}),y=await new h(e.apiUrl,g.token).call(c.me);!function(e){const t=P();O().mkdirSync(x().dirname(t),{recursive:!0,mode:448}),O().writeFileSync(t,JSON.stringify(e,null,2)+"\n",{mode:384}),O().chmodSync(t,384)}({apiUrl:e.apiUrl,token:g.token,tokenId:g.token_id,scope:g.scope,expiresAt:g.expires_at,email:y.user.email});const f=g.expires_at?\`, expires ${new Date(g.expires_at).toLocaleDateString()}\`:"";if(console.log(\`\n✓ Signed in as ${y.user.email} (${g.scope} scope${f}).\`),t&&t.token!==g.token){const e=await I(t);e&&N(t.apiUrl,e,"the token this login replaced")}}function N(e,t,n="the token"){console.error(\`! Could not revoke ${n} on ${e}: ${t}\n  It may still be valid until it expires. Revoke it in Decap Turbo under Profile → API tokens.\`)}async function I(e){try{return await new h(e.apiUrl,e.token).call(c.revokeCurrentToken),null}catch(e){return e instanceof u&&401===e.status?null:e.message??String(e)}}function D(e){if(process.env.DECAP_NO_BROWSER)return;const[t,n]=function(e,t=process.platform){return"darwin"===t?["open",[e]]\:"win32"===t?["rundll32",["url.dll,FileProtocolHandler",e]]\:["xdg-open",[e]]}(e);try{(0,R.spawn)(t,n,{stdio:"ignore",detached:!0}).on("error",z).unref()}catch{}}const G=require("@modelcontextprotocol/sdk/server/index.js"),H=require("@modelcontextprotocol/sdk/server/stdio.js"),J=require("@modelcontextprotocol/sdk/types.js");function F(e){return{isError:!0,content:[{type:"text",text:e}]}}(async function(e){const{flags:t,positionals:i}=function(e,t=function(){const e=new Set(g);for(const t of b())for(const[n,i]of Object.entries(t.input.properties))"boolean"===i.type&&e.add(d(n));return e}()){const n=[],i={};for(let o=0;o\<e.length;o++){const r=e[o];if("--"===r){n.push(...e.slice(o+1));break}if(r.startsWith("--")){const[n,s]=r.slice(2).split(/=(.\*)/s,2);if(t.has(n)){i[n]=void 0===s||"false"!==s;continue}const a=s??e[o+1];if(void 0===a||void 0===s&&a.startsWith("--"))throw new Error(\`--${n} needs a value.\`);i[n]=a,void 0===s&&o++;continue}if(/^-[a-z]$/i.test(r)){const e=k[r.slice(1)];if(!e)throw new Error(\`Unknown option ${r}.\`);i[e]=!0;continue}n.push(r)}return{positionals:n,flags:i}}(e);function o(e){const n=t[e];return"string"==typeof n?n:void 0}const r={apiUrl:o("api-url"),admin:!0===t.admin,json:!0===t.json,help:!0===t.help,version:!0===t.version};if(r.version)return console.log("0.2.0"),0;const[s]=i,a=function(e){return b().filter(t=>t.cli.command.every((t,n)=>e[n]===t)).sort((e,t)=>t.cli.command.length-e.cli.command.length)[0]??null}(i);if(r.help&&a)return console.log(function(e){const t=new Set(e.input.required??[]),n=[\`decap ${e.cli.command.join(" ")}\`,"",e.summary,""],i=Object.entries(e.input.properties);if(i.length>0){n.push("Flags:");const e=Math.max(...i.map(([e])=>d(e).length))+2;for(const[o,r]of i){const i="string"===r.type&&r.enum?\` (${r.enum.join(", ")})\`:"object"===r.type?" (JSON)":"";n.push(\` --${d(o).padEnd(e)}${t.has(o)?"required. ":""}${r.description??""}${i}\`)}n.push("")}return n.push(\`Needs ${"admin"===e.scope?"admin scope (decap login --admin)":"a signed-in token"}.\`),n.push("Add --json for machine-readable output."),n.join("\n")}(a)),0;if(r.help||!s)return console.log(\`decap 0.2.0 — the Decap command line\n\nExperimental. \\\`decap dev\\\` is the stable replacement for \\\`npx decap-server\\\`.\nEverything else (login, whoami, logout, mcp and the Turbo commands) talks to\nthe Decap Turbo API, which is in preview: commands, flags and output may\nchange between releases without a major version bump. Pin an exact version\nin scripts and CI.\n\nUsage:\n  decap dev                 Run the local proxy server for the CMS's proxy\n                            backend (formerly npx decap-server)\n\n  decap login [--admin]     Sign in to Decap Turbo and store a token\n  decap logout              Revoke the stored token and forget it\n  decap whoami [--json]     Show the signed-in user and their organizations\n  decap mcp                 Run the local MCP server for AI agents\n\nTurbo commands (decap \<command> --help for flags):\n${function(){const e=b(),t=Math.max(...e.map(e=>e.cli.command.join(" ").length))+2;return e.map(e=>{const n=e.summary.split(/(?<=\\.)\s/)[0];return\` decap ${e.cli.command.join(" ").padEnd(t)}${n}\`}).join("\n")}()}\n\ndev options (each overrides the matching variable, also read from .env):\n --port \<n> PORT, default 8081\n --host \<addr> BIND_HOST, default this machine only (localhost);\n 0.0.0.0 exposes the unauthenticated server\n --mode \<fs|git> MODE, default fs; git commits and supports the\n editorial workflow\n --dir \<path> GIT_REPO_DIRECTORY, default the current directory\n --origin \<url> ORIGIN allowed to call the server, default localhost\n --log-level \<l> LOG_LEVEL, default info\n\nTurbo options:\n --api-url \<url> Turbo instance (default https\://turbo.decapcms.org,\n or DECAP_API_URL)\n --admin login: also request admin scope (manage sites and members)\n --json Machine-readable output\n\n -h, --help Show this help\n -v, --version Show the version\n\nEnvironment:\n DECAP_TOKEN Use this token instead of the stored one (CI)\n DECAP_NO_BROWSER login: don't launch a browser (the URL is still printed)\n\`),r.help?0:1;!function(e,t){const n=f[e];if(n)for(const i of Object.keys(t)){if(n.has(i))continue;const t=[...n].map(e=>\`--${e}\`).join(", ")||"none";throw new Error(\`Unknown flag --${i} for "decap ${e}". Flags: ${t}.\`)}}(s,t);const l={apiUrl:r.apiUrl};switch(s){case"dev":{const{runDevServer:e}=await n.e(722).then(()=>n(722)),t=o("port");if(void 0!==t&&!/^\d+$/.test(t))throw new Error("--port must be a number.");return await e({port:void 0===t?void 0:Number(t),host:o("host"),mode:o("mode"),dir:o("dir"),origin:o("origin"),logLevel:o("log-level")}),-1}case"login":{const{apiUrl:e}=C(l);return await M({apiUrl:e,admin:r.admin}),0}case"logout":return await async function(e){const t=e?await I(e):null;if(function(){try{return O().unlinkSync(P()),!0}catch{return!1}}())console.log(\`Signed out. Removed ${P()}.\`),t&&N(e.apiUrl,t);else{if(e)throw new Error(\`Could not remove ${P()}.\`);console.log("Not signed in.")}}(T()),process.env.DECAP_TOKEN&&console.log("DECAP_TOKEN is still set in your environment."),0;case"whoami":{const{apiUrl:e,token:t}=C(l),n=await new h(e,t).call(c.me);if(r.json)return console.log(JSON.stringify(n,null,2)),0;if(console.log(\`${n.user.name?\`${n.user.name} <${n.user.email}>\`:n.user.email} (${e})\`),n.token){const e=n.token.expires_at?\`expires ${new Date(n.token.expires_at).toLocaleDateString()}\`:"no expiry";console.log(\`Token: ${n.token.name} — ${n.token.scope} scope, ${e}\`)}if(0===n.organizations.length)console.log("\nNo organizations yet.");else{console.log("\nOrganizations:");for(const e of n.organizations)console.log(\`  ${e.name}  ${e.role}, ${e.plan}  ${e.id}\`)}return 0}case"mcp":return await async function(e){const{apiUrl:t,token:n,stored:i}=C(e),o=new h(t,n,"mcp");process.stdin.isTTY&&console.error("decap mcp is an MCP server and talks over stdin/stdout. Add it to your agent instead, e.g.\n  claude mcp add decap -- npx -y @decap/cli mcp\n");let r=null;const s=Object.values(c).filter(e=>e.mcp),a=new G.Server({name:"decap",version:"0.2.0"},{capabilities:{tools:{}}});a.setRequestHandler(J.ListToolsRequestSchema,async()=>{const e=await(n?(r||(r=i?.token===n?Promise.resolve(i.scope):o.call(c.me).then(e=>e.token?.scope??null).catch(()=>null)),r):Promise.resolve(null));return{tools:s.filter(t=>!e||"admin"!==t.scope||"admin"===e).map(e=>({name:e.mcp.name,title:e.mcp.title,description:e.summary,inputSchema:e.input,annotations:{title:e.mcp.title,readOnlyHint:e.mcp.readOnly,destructiveHint:e.mcp.destructive??!1,openWorldHint:!1}}))}}),a.setRequestHandler(J.CallToolRequestSchema,async e=>{const t=s.find(t=>t.mcp.name===e.params.name);if(!t)return F(\`Unknown tool "${e.params.name}".\`);const n=p(t.input,e.params.arguments??{});if(!n.ok)return F(n.errors.join(" "));try{const e=await o.call(t,n.value);return{content:[{type:"text",text:JSON.stringify(e??{ok:!0},null,2)}]}}catch(e){return F(e instanceof u?e.message:\`Unexpected error: ${e.message}\`)}}),await a.connect(new H.StdioServerTransport)}(l),-1;default:{if(!a)return console.error(\`Unknown command "${i.join(" ")}". Run decap --help.\`),1;const e=i.slice(a.cli.command.length);if(e.length>0)throw new Error(\`Unexpected "${e.join(" ")}". Values are passed as flags; see decap ${a.cli.command.join(" ")} --help.\`);const n=function(e,t){const n=new Map(Object.keys(e.input.properties).map(e=>[d(e),e])),i={};for(const[o,r]of Object.entries(t)){if(y.has(o))continue;const t=n.get(o);if(!t){const t=[...n.keys()].map(e=>\`--${e}\`).join(", ")||"none";throw new Error(\`Unknown flag --${o} for "decap ${e.cli.command.join(" ")}". Flags: ${t}.\`)}i[t]=v(t,e.input.properties[t],r)}const o=p(e.input,i);if(!o.ok){let t=o.errors.join(" ");for(const n of Object.keys(e.input.properties))t=t.split(\`"${n}"\`).join(\`--${d(n)}\`);throw new Error(t)}return o.value}(a,t),{apiUrl:o,token:s}=C(l),c=await new h(o,s).call(a,n);if(r.json)console.log(JSON.stringify(c??{ok:!0},null,2));else{console.log(function(e,t){if(null==t)return"Done.";if(Array.isArray(t))return \_(t,e.cli?.columns);const n=t;if("string"==typeof n.message&&Object.keys(n).every(e=>["ok","message"].includes(e)))return n.message;const i=[],o=[],r=Math.max(...Object.keys(n).map(e=>e.length))+2;for(const[t,s]of Object.entries(n))if("warning"!==t)if(Array.isArray(s)&&s.length>0&&"object"==typeof s[0]){const n=s,o=e.cli?.columns?.every(e=>e in n[0])?e.cli.columns:void 0;i.push(\`${t}:\n${\_(n,o)}\`)}else if(Array.isArray(s)&&0===s.length&&"admin_interface_urls"!==t)i.push(\`${t}: (none)\`);else if(s&&"object"==typeof s&&!Array.isArray(s)){const e=s;o.push(\`${t.padEnd(r)}${Object.entries(e).map(([e,t])=>\`${e} ${w(t)}\`).join(", ")}\`)}else o.push(\`${t.padEnd(r)}${w(s)}\`);return[...o.length?[o.join("\n")]\:[],...i].join("\n\n")}(a,c));const e=c?.warning;"string"==typeof e&&console.error(\`! ${e}\`)}return 0}}})(process.argv.slice(2)).then(e=>{e>=0&&(process.exitCode=e)},e=>{e instanceof u?console.error(\`✗ ${e.message}\`):console.error(\`✗ ${e.message??e}\`),process.exitCode=1}),module.exports={}})();\
+3-//# sourceMappingURL=cli.cjs.map\
+chris@lumetis-development:/run/medi
+
+## ChatGPT:
+
+We have the answer now, and the package documentation confirms it.
+
+**The**`--host`**option is supported. The problem is how the command is being launched.**
+
+The implementation explicitly does this:
+
+- `--host` maps to `BIND_HOST`.
+- If `BIND_HOST` is set, the server binds to that address.
+- If it isn't set, it binds to `127.0.0.1` and `::1`.
+- The default port is `8081`.
+
+The README also explicitly documents `--host 0.0.0.0` for container use.
+
+The likely issue is that `bun run cms:local` is forwarding or interpreting arguments differently than expected. The process command line alone doesn't establish that the CLI received the host option.
+
+One correction to the earlier diagnosis: the `decap-server` wrapper calls `runDevServer()` without passing parsed arguments. So `decap-server --host 0.0.0.0` does **not** actually forward that option.
+
+Let's test the supported CLI directly, without changing `package.json`.
+
+1. Stop the currently running CMS server with `Ctrl+C` in its terminal.
+2. Start it directly:
+
+```
+podman exec -it lumetis-dev node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0
+```
+
+3\. In another terminal, inspect the listeners:
+
+```
+podman exec lumetis-dev sh -c '
+printf "=== TCP LISTENERS ===\n"
+cat /proc/net/tcp
+'
+```
+
+We want to see port `1F91` (8081) listening on `00000000`, which represents `0.0.0.0`.
+
+If that works, we've isolated the cause: the legacy wrapper ignores the host argument, while the new CLI handles it. We'll then address the separate question of exposing port 8081 to your host browser.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec -it lumetis-dev node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0
+info: Decap CMS File System Proxy Server configured with /workspace
+info: Decap CMS Proxy Server listening on 0.0.0.0:8081
+warn: The proxy has no authentication: anyone who can reach 0.0.0.0:8081 can read and write files in your repository
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev sh -c '
+printf "=== TCP LISTENERS ===\n"
+cat /proc/net/tcp
+'
+=== TCP LISTENERS ===
+sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode  
+ 0: 00000000:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 109728 1 000000002fc57a04 100 0 0 10 0  
+ 1: 00000000:1F91 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 286379 1 000000003d505baf 100 0 0 10 0
+
+## ChatGPT:
+
+Excellent. That confirms the change worked.
+
+The listener table now shows:
+
+| Port | Hex    | Bind address | Service         |
+| ---- | ------ | ------------ | --------------- |
+| 8080 | `1F90` | `0.0.0.0`    | Vite            |
+| 8081 | `1F91` | `0.0.0.0`    | Decap CMS proxy |
+
+**Decap is now listening on the container's network interface**, rather than being restricted to loopback. The earlier `--host 0.0.0.0` command through `decap-server` didn't accomplish this because that compatibility wrapper ignored the argument. Running the actual `@decap/cli` entry point did.
+
+### **Next: verify host access**
+
+One important distinction: listening inside the container does not mean the host browser can reach port 8081. Your Podman configuration currently publishes only port 8080.
+
+Let's verify that before changing anything.
+
+Run this on the host:
+
+```
+podman port lumetis-dev
+```
+
+Then run:
+
+```
+podman exec lumetis-dev bun -e '
+const r = await fetch("http://127.0.0.1:8081/api/v1");
+console.log("HTTP:", r.status);
+console.log(await r.text());
+'
+```
+
+The second command checks that the Decap proxy responds internally. The first confirms which ports are actually published.
+
+**Security note:** Keep port 8081 inaccessible to your LAN. This proxy has no authentication and can read and write repository files. If we publish it, we'll bind it to host loopback only.
+
+Let's establish those two facts before touching the container configuration.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman port lumetis-dev
+8080/tcp -> 0.0.0.0:5173
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev bun -e '
+const r = await fetch("http://127.0.0.1:8081/api/v1");
+console.log("HTTP:", r.status);
+console.log(await r.text());
+'
+HTTP: 404
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Error</title>
+</head>
+<body>
+<pre>Cannot GET /api/v1</pre>
+</body>
+</html>
+
+## ChatGPT:
+
+Good. We now have both pieces of evidence.
+
+1. **Decap proxy is running:** Port 8081 is listening on `0.0.0.0`.
+2. **Decap proxy is not published:** Podman exposes only `8080 → 5173`.
+3. **The proxy responds:** HTTP 404 on `/api/v1` means the server is reachable, but that particular endpoint doesn't handle a GET request. It does not indicate that the server is broken.
+
+The remaining problem is host-to-container access.
+
+### **What needs to change**
+
+We need to expose container port 8081 on the host's loopback interface only:
+
+```
+127.0.0.1:8081 → container:8081
+```
+
+Not:
+
+```
+0.0.0.0:8081 → container:8081
+```
+
+That distinction matters because the Decap proxy has no authentication and provides repository read/write access.
+
+**One important Podman limitation:** Published ports generally cannot be added to an already-created container. We may need to recreate `lumetis-dev` with the additional port mapping.
+
+Before doing that, let's inspect exactly how the container was created so we can preserve its existing configuration rather than accidentally changing the development environment.
+
+Run:
+
+```
+podman inspect lumetis-dev --format '
+Name: {{.Name}}
+Image: {{.ImageName}}
+Command: {{.Config.Cmd}}
+Entrypoint: {{.Config.Entrypoint}}
+Working directory: {{.Config.WorkingDir}}
+Port bindings: {{json .HostConfig.PortBindings}}
+Mounts: {{json .Mounts}}
+Environment: {{json .Config.Env}}
+Network mode: {{.HostConfig.NetworkMode}}
+'
+```
+
+We'll use that output to determine the safest way to add the loopback-only mapping.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman inspect lumetis-dev --format '
+Name: {{.Name}}
+Image: {{.ImageName}}
+Command: {{.Config.Cmd}}
+Entrypoint: {{.Config.Entrypoint}}
+Working directory: {{.Config.WorkingDir}}
+Port bindings: {{json .HostConfig.PortBindings}}
+Mounts: {{json .Mounts}}
+Environment: {{json .Config.Env}}
+Network mode: {{.HostConfig.NetworkMode}}
+'
+
+Name: lumetis-dev
+Image: docker.io/oven/bun:latest
+Command: [bun run dev -- --host 0.0.0.0]
+Entrypoint: [/usr/local/bin/docker-entrypoint.sh]
+Working directory: /workspace
+Port bindings: {"8080/tcp":[{"HostIp":"0.0.0.0","HostPort":"5173"}]}
+Mounts: [{"Type":"bind","Source":"/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main","Destination":"/workspace","Driver":"","Mode":"","Options":["rbind"],"RW":true,"Propagation":"rprivate"}]
+Environment: ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin","container=podman","BUN_RUNTIME_TRANSPILER_CACHE_PATH=0","BUN_INSTALL_BIN=/usr/local/bin","TERM=xterm","HOME=/root","HOSTNAME=7ac5d96f725d"]
+Network mode: pasta
+
+## ChatGPT:
+
+That gives us a clean picture. The container has a very simple configuration, so preserving it should be straightforward.
+
+### **Current configuration**
+
+| Setting           | Existing value                        |
+| ----------------- | ------------------------------------- |
+| Container         | `lumetis-dev`                         |
+| Image             | `docker.io/oven/bun:latest`           |
+| Working directory | `/workspace`                          |
+| Command           | `bun run dev -- --host 0.0.0.0`       |
+| Network           | `pasta`                               |
+| Repository mount  | Host repo → `/workspace` (read/write) |
+| Vite port         | `0.0.0.0:5173` on host                |
+| Decap port        | Not published                         |
+
+### **Proposed configuration**
+
+Add one port mapping:
+
+```
+127.0.0.1:8081:8081
+```
+
+This makes the Decap proxy accessible to your host browser without exposing it to other machines on your network.
+
+### **One operational detail**
+
+Your Decap server is currently running in a separate interactive terminal. Recreating the container will terminate both the Vite and Decap processes.
+
+We should preserve the existing container settings and start both services together after recreation. However, I don't want to introduce a startup-script or Compose change just to solve port publishing.
+
+**My recommendation:** First recreate the container with the additional port mapping, retaining its existing image, mount, working directory, environment, network mode, and Vite command. Then start Decap separately using the verified CLI command.
+
+No repository files need to change. This is strictly a local development-container adjustment.
+
+If you're ready, I'll give you the exact commands, including how to preserve the existing container as a rollback option.
+
+## Me:
+
+I'm ready when you are
+
+## ChatGPT:
+
+Let's do this carefully. We'll preserve the existing container as a rollback option, recreate it with the additional port mapping, and leave the repository untouched.
+
+### **1. Stop the existing processes**
+
+In the terminal running Decap, press `Ctrl+C`.
+
+Then stop the container:
+
+```
+podman stop lumetis-dev
+```
+
+### **2. Preserve the existing container**
+
+Rename it rather than deleting it:
+
+```
+podman rename lumetis-dev lumetis-dev-backup
+```
+
+This retains the original container configuration and writable container state.
+
+### **3. Recreate the development container**
+
+Run this from your repository directory:
+
+```
+podman run -d \
+  --name lumetis-dev \
+  --network pasta \
+  -p 0.0.0.0:5173:8080 \
+  -p 127.0.0.1:8081:8081 \
+  -v "$PWD:/workspace:rw" \
+  -w /workspace \
+  docker.io/oven/bun:latest \
+  bun run dev -- --host 0.0.0.0
+```
+
+This preserves the inspected configuration and adds the loopback-only Decap port.
+
+### **4. Verify the new container**
+
+```
+podman port lumetis-dev
+```
+
+Expected:
+
+```
+8080/tcp -> 0.0.0.0:5173
+8081/tcp -> 127.0.0.1:8081
+```
+
+Check Vite:
+
+```
+curl -4 -I http://127.0.0.1:5173/
+```
+
+You should receive an HTTP success response.
+
+### **5. Start Decap**
+
+```
+podman exec -d lumetis-dev \
+  node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0
+```
+
+Verify the proxy from the host:
+
+```
+curl -i http://127.0.0.1:8081/
+```
+
+A 404 at `/` is not necessarily a problem; we're checking whether the host can reach the server.
+
+### **6. Test the CMS**
+
+Open:
+
+`http://127.0.0.1:5173/admin/`
+
+The CMS should now be able to reach its local backend through host port 8081.
+
+**Important:** Keep `lumetis-dev-backup` until we've confirmed the CMS works. We can remove it later.
+
+Send me the output from steps 3–5, and we'll verify the actual network configuration before testing the CMS.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman run -d \
+ --name lumetis-dev \
+ --network pasta \
+ -p 0.0.0.0:5173:8080 \
+ -p 127.0.0.1:8081:8081 \
+ -v "$PWD:/workspace:rw" \
+  -w /workspace \
+  docker.io/oven/bun:latest \
+  bun run dev -- --host 0.0.0.0
+977bdf80aa3204d66337f20d6251f551b383c1656feff5d4c20b2c529873a23d
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman port lumetis-dev
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ curl -4 -I http://127.0.0.1:5173/
+curl: (7) Failed to connect to 127.0.0.1:5173 after 0 ms: Could not connect to server
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec -d lumetis-dev \
+ node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0
+Error: can only create exec sessions on running containers: container state improper
+
+## ChatGPT:
+
+The new container was created, but it isn't running. That's why no ports are reported, Vite is unreachable, and the Decap command cannot start.
+
+The port mappings haven't been disproven; the container exited before it could use them.
+
+Let's identify why it exited before changing anything else. The backup container is still available, so we have a rollback path.
+
+### **1. Check the container's exit status**
+
+Run:
+
+```
+podman ps -a --filter name=lumetis-dev
+```
+
+### **2. Read its startup logs**
+
+```
+podman logs lumetis-dev
+```
+
+### **3. Inspect the exit details**
+
+```
+podman inspect lumetis-dev --format '
+Status: {{.State.Status}}
+Exit code: {{.State.ExitCode}}
+Error: {{.State.Error}}
+Started: {{.State.StartedAt}}
+Finished: {{.State.FinishedAt}}
+'
+```
+
+Send me all three outputs.
+
+**Don't remove or recreate anything yet.** I want to see the actual startup failure. One possibility is that the new container's Vite startup command failed, but we'll establish that from the logs rather than guess.
