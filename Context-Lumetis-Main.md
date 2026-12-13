@@ -26549,6 +26549,7 @@ if ((value.startsWith("/") && !value.startsWith("//")) || /^https:\/\//i.test(va
 return fallback;
 }
 chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ sed -n '65,175p' src/components/CmsPageRenderer.tsx
+
 <p className="text-base md:text-lg leading-relaxed text-muted-foreground">{card.description}</p>
 {card.linkUrl && <a href={cmsHref(card.linkUrl)} className="mt-5 font-semibold text-gold-text underline underline-offset-4 hover:text-gold">{card.linkLabel || "Learn more"}</a>}
 </article>
@@ -26565,6 +26566,7 @@ return <>{sections.map((section, index) => {
 switch (section.type) {
 case "hero":
 return (
+
 <section key={index} className="bg-hero text-hero-foreground relative overflow-hidden -mt-[152px] pt-[152px]">
 {cmsImage(section.image) && <img src={cmsImage(section.image)} alt={section.imageAlt || ""} role={section.imageAlt ? undefined : "presentation"} width={1920} height={1080} fetchPriority="high" className="absolute inset-0 w-full h-full object-cover opacity-60" />}
 <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-hero/80" />
@@ -26752,13 +26754,13 @@ One important detail: `src/lib/cms.ts` imports the source assets directly, and `
 
 **We should establish which files are actually being served and referenced before deciding whether to rename, convert, or update anything.**
 
-## **The contact issue is also confirmed**
+### **The contact issue is also confirmed**
 
 The `contactDetails` renderer does not assign `id="contact"`, and the CMS section schema has no configurable anchor ID. That explains why a link to `#contact` cannot target that section as currently rendered.
 
 The right fix is likely to give the contact section a stable ID, but let's first verify the homepage content and its CTA destinations. I don't want to introduce an anchor that conflicts with the existing content structure.
 
-## **Next inspection**
+### **Next inspection**
 
 Please run these commands individually.
 
