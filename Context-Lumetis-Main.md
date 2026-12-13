@@ -87,6 +87,7 @@ podman exec lumetis-dev sh -c \
 ```
 
 Then open:
+
 - Website: `http://127.0.0.1:5173/`
 - Decap admin: `http://127.0.0.1:5173/admin/`
 
@@ -30244,3 +30245,1125 @@ We now have both services running:
 One important distinction: the CMS opening confirms the interface loads. We still need to verify that it can read and write through the local backend.
 
 But the infrastructure hurdle is behind us. That's a solid step forward. 🚀
+
+## Me:
+
+1. Please read the latest `Context-Lumetis-Main.md` version in the `ItsCDubb/lumetis-context` repo. Not just the`Current State`, but the whole file. Also, please update the `Current State` with the actual work we've gotten done & include the steps to get the Front & Back End running on my local host.
+2. Based on what we have already done, what's next on the agenda? I don't want to spend all day on this; I know I'll be working on it again tomorrow, so it's not a big deal to finish it today. I have my personal preferences, but I would like you to tell me what's realistic for today.
+3. I really appreciate you helping me so far
+
+## ChatGPT:
+
+First, thank you. I appreciate that. We've made good progress, and I want to make sure we're spending your time on the work that actually moves Lumetis forward—not endlessly troubleshooting the tools we're supposed to be using. 🙂
+
+### **1. Context file: read and updated**
+
+I fetched the complete `Context-Lumetis-Main.md` from `ItsCDubb/lumetis-context`, branch `main`.
+
+This wasn't just a Current State review:
+
+- **1,845,989 characters**
+- **30,179 lines**
+- Reviewed the complete historical conversation, including the earlier business positioning, website, CMS, publishing, and infrastructure discussions.
+
+I updated the Current State with today's verified results, including:
+
+- The actual SELinux problem and its fix using `:Z`.
+- The successful Vite container startup.
+- The Decap CLI command that actually works.
+- The correct port mappings and security boundary.
+- The fact that the CMS admin interface now opens.
+- The remaining work to verify CMS-to-backend communication.
+- Copy-and-paste startup and verification instructions for both services.
+
+The historical conversation was preserved.
+
+Updated successfully
+
+- [View the updated Context-Lumetis-Main.md](https://github.com/ItsCDubb/lumetis-context/blob/main/Context-Lumetis-Main.md?utm_source=chatgpt.com)
+- Commit: `1d4f279e49cb7106843e0222c59504710d4917c8`
+
+### **2. What I think is realistic for today**
+
+I would actually stop short of trying to finish the entire CMS setup today.
+
+We've crossed an important infrastructure milestone. Here's what I'd do next.
+
+### **Today's remaining agenda**
+
+**Task 1 — Verify local CMS connectivity**
+
+Next
+
+Open the browser's developer tools and inspect the Network activity while the Decap admin page loads.
+
+We need to establish that Decap is actually communicating with the local backend on port 8081, not merely displaying its interface.
+
+**Task 2 — Check repository status**
+
+Run:
+
+```
+git status --short --branch
+```
+
+The startup scripts generated `sitemap.xml` and `robots.txt`. We should make sure those outputs haven't introduced unexpected changes.
+
+**Task 3 — Call it a day**
+
+If the backend connection checks out and the repository is in a sensible state, we're done for today.
+
+I'd budget approximately **20–30 minutes** for those remaining checks.
+
+### **What I'd leave for tomorrow**
+
+| Priority | Work                                              |
+| -------- | ------------------------------------------------- |
+| 1        | Resolve the Netlify OAuth issue                   |
+| 2        | Test Decap authentication                         |
+| 3        | Verify publishing to the `development` branch     |
+| 4        | Confirm the website build and deployment workflow |
+| 5        | Return to website content and positioning         |
+
+I deliberately wouldn't try to solve OAuth today. It's a separate problem, and we now have a working local development environment to investigate it properly.
+
+### **3. The bigger picture**
+
+There's something worth recognizing here.
+
+We started with a development environment that wouldn't reliably start. We discovered that the problem wasn't Vite, Bun, or the application itself. It was an SELinux labeling conflict.
+
+We corrected that without changing the website's source code.
+
+Then we got:
+
+- The frontend running.
+- The Decap backend listening.
+- Host access working.
+- The admin interface opening.
+
+That's meaningful progress.
+
+**My recommendation is to finish the two verification tasks and stop.**
+
+We've spent enough time getting the tools ready. The next phase should be using those tools to move the actual Lumetis website and publishing workflow forward.
+
+And thank you for saying that. It's been a fairly involved troubleshooting session, but we've approached it the right way: establish what is happening, verify it, and fix the actual problem rather than randomly changing things.
+
+That's how we keep the project moving. 🚀
+
+## Me:
+
+Then let's do 1 & 2 then call it a day
+
+## ChatGPT:
+
+Perfect. Let's finish those two checks, make sure everything is in order, and call it a day. 👍
+
+### **Task 1 — Verify Decap backend connectivity**
+
+With the CMS open at `http://127.0.0.1:5173/admin/`:
+
+1. Press **F12** to open Developer Tools.
+2. Select the **Network** tab.
+3. Enable **Preserve log**.
+4. Reload the admin page with `Ctrl + R`.
+5. Look for requests involving `8081`.
+
+We're looking for:
+
+- Request URL and HTTP method.
+- HTTP status code.
+- Whether the request succeeded or failed.
+- Any CORS or connection errors.
+
+**One important distinction:** A successful page load doesn't necessarily mean the backend connection works. We need to see the actual requests.
+
+Send me the requests involving port 8081, including any failures. A screenshot of the Network tab is fine.
+
+### **Task 2 — Check repository status**
+
+After we've verified the backend, run this from your website repository directory:
+
+```
+git status --short --branch
+```
+
+Paste the output.
+
+I'll check whether the generated sitemap and robots files introduced any changes and whether anything else needs attention.
+
+**That's our finish line for today.** No commits, no configuration changes, and no more infrastructure work unless one of these checks reveals something genuinely unexpected.
+
+## Me:
+
+1. It's **Keep log**, not **Preserve log**, BTW
+2. I don't see any requests involving 8081; however, I do see one that says admin/, not sure if that's the same thing
+
+## ChatGPT:
+
+You're right — **Keep log**, not Preserve log. My mistake.
+
+And no, the `admin/` request isn't necessarily the same thing. That's most likely the browser requesting the CMS page itself from Vite on port **5173**. It doesn't establish that Decap is talking to the local backend on **8081**.
+
+Let's narrow this down without changing anything.
+
+### **One quick check**
+
+In DevTools:
+
+1. Stay on the **Network** tab.
+2. Select the `admin/` request.
+3. Open its **Headers** tab.
+4. Find **Request URL** and tell me what it says.
+
+It should look something like:
+
+- `http://127.0.0.1:5173/admin/` — the CMS page.
+- `http://127.0.0.1:8081/...` — a request to the local backend.
+
+That will tell us exactly what we're looking at. We won't assume the backend is connected just because the CMS opens.
+
+## Me:
+
+**Request URL**
+[http://127.0.0.1:5173/admin/](http://127.0.0.1:5173/admin/)
+These are the request headers
+**accept**
+text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,\*/\*;q=0.8
+**accept-encoding**
+gzip, deflate, br, zstd
+**accept-language**
+en-US,en;q=0.5
+**cache-control**
+max-age=0
+**connection**
+keep-alive
+**cookie**
+AMP_MKTG_ae7b5071dc=JTdCJTdE; AMP_ae7b5071dc=JTdCJTIyZGV2aWNlSWQlMjIlM0ElMjJjZDA5MmQ0My03OWQyLTQ1OGUtOWU4OS05NTZiOTBlMjM5N2QlMjIlMkMlMjJzZXNzaW9uSWQlMjIlM0ExNzk2OTY3MzI2ODA4JTJDJTIyb3B0T3V0JTIyJTNBZmFsc2UlN0Q=
+**dnt**
+1
+**host**
+127.0.0.1:5173
+**if-modified-since**
+Fri, 11 Dec 2026 01:14:56 GMT
+**if-none-match**
+W/"373-1796951696095"
+**sec-ch-ua**
+"Brave";v="159", "Not/A)Brand";v="8", "Chromium";v="159"
+**sec-ch-ua-mobile**
+?0
+**sec-ch-ua-platform**
+"Linux"
+**sec-fetch-dest**
+document
+**sec-fetch-mode**
+navigate
+**sec-fetch-site**
+same-origin
+**sec-fetch-user**
+?1
+**sec-gpc**
+1
+**upgrade-insecure-requests**
+1
+**user-agent**
+Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36
+
+## ChatGPT:
+
+Perfect. That confirms the `admin/` request is just the CMS page being served by Vite:
+
+`http://127.0.0.1:5173/admin/`
+
+It is **not** a request to Decap's local backend. The headers you pasted are normal browser navigation headers; nothing there indicates a backend connection.
+
+So we have two confirmed facts:
+
+| Confirmed                         | UnverifiedUnverified                                           |
+| --------------------------------- | -------------------------------------------------------------- |
+| The CMS page loads from port 5173 | The CMS has not yet demonstrated communication with port 8081. |
+
+Let's check why Decap isn't making that connection before we call this one complete.
+
+### **Next check — confirm the CMS is loading the local-backend setting**
+
+In the Network tab:
+
+1. Clear the filter, then type `config.yml`.
+2. Reload the CMS.
+3. Select the `config.yml` request.
+4. Check its **Response** tab.
+
+We're looking for this setting:
+
+```
+local_backend: true
+```
+
+Also check whether the request returned **200 OK**.
+
+Send me the response (or just confirm whether that setting is present and the status is 200). If Decap isn't loading that configuration, it would explain why we're seeing no traffic to port 8081.
+
+We'll check that before touching the container or configuration.
+
+## Me:
+
+# Local CMS authoring is enabled for development. This does not change the
+
+# GitHub publishing backend; authentication/publishing is intentionally handled
+
+# after the content migration and local validation are complete.
+
+local_backend: true
+
+backend:
+name: github
+repo: ItsCDubb/lumetis-main
+branch: development
+base_url: https://api.netlify.com
+auth_endpoint: auth
+site_domain: cms.netlify.com
+
+media_folder: public/images/cms
+public_folder: /images/cms
+
+publish_mode: simple
+show_preview_links: false
+
+collections:
+
+- name: pages
+  label: Pages
+  label_singular: Page
+  folder: content/pages
+  create: false
+  delete: false
+  extension: json
+  format: json
+  identifier_field: slug
+  slug: "{{slug}}"
+  summary: "{{title}} — {{slug}}"
+  sortable_fields: [title, slug]
+  fields:
+  - { label: Internal Title, name: title, widget: string }
+  - { label: Route, name: slug, widget: hidden }
+  - { label: Published, name: published, widget: hidden, default: true }
+  - label: Search and Social Metadata
+    name: seo
+    widget: object
+    required: false
+    collapsed: true
+    fields:
+    - { label: Page Title, name: title, widget: string, required: false }
+    - { label: Meta Description, name: description, widget: text, required: false }
+    - { label: Canonical URL Override, name: canonical, widget: string, required: false }
+    - { label: Open Graph Title, name: ogTitle, widget: string, required: false }
+    - { label: Open Graph Description, name: ogDescription, widget: text, required: false }
+    - { label: Open Graph Image, name: ogImage, widget: image, required: false }
+    - { label: Twitter Title, name: twitterTitle, widget: string, required: false }
+    - { label: Twitter Description, name: twitterDescription, widget: text, required: false }
+    - { label: Twitter Image, name: twitterImage, widget: image, required: false }
+    - { label: Prevent Indexing, name: noIndex, widget: boolean, default: false, required: false }
+    - { label: Prevent Following Links, name: noFollow, widget: boolean, default: false, required: false }
+  - label: Sections
+    name: sections
+    widget: list
+    types:
+    - name: hero
+      label: Hero
+      widget: object
+      fields:
+      - { label: Eyebrow, name: eyebrow, widget: string, required: false }
+      - { label: Heading, name: heading, widget: string }
+      - { label: Supporting Copy, name: body, widget: text, required: false }
+      - { label: Price or Highlight, name: price, widget: string, required: false }
+      - { label: Background Image, name: image, widget: image, required: false }
+      - { label: Image Alt Text, name: imageAlt, widget: string, required: false }
+      - { label: Primary CTA Label, name: primaryLabel, widget: string, required: false }
+      - { label: Primary CTA URL, name: primaryUrl, widget: string, required: false }
+      - { label: Secondary CTA Label, name: secondaryLabel, widget: string, required: false }
+      - { label: Secondary CTA URL, name: secondaryUrl, widget: string, required: false }
+    - name: richText
+      label: Rich Text
+      widget: object
+      fields:
+      - { label: Eyebrow, name: eyebrow, widget: string, required: false }
+      - { label: Heading, name: heading, widget: string, required: false }
+      - { label: Body, name: body, widget: markdown }
+      - { label: Style, name: style, widget: select, options: [default, centered, muted], default: default }
+    - name: featureGrid
+      label: Feature Grid
+      widget: object
+      fields:
+      - { label: Eyebrow, name: eyebrow, widget: string, required: false }
+      - { label: Heading, name: heading, widget: string }
+      - { label: Intro, name: intro, widget: text, required: false }
+      - { label: Surface, name: surface, widget: select, options: [default, secondary, hero], default: default }
+      - { label: Show Icons, name: showIcons, widget: boolean, default: true }
+      - label: Cards
+        name: cards
+        widget: list
+        fields:
+        - { label: Icon, name: icon, widget: select, options: [eye, map, cog, brain, wrench, search, compass, pen-tool, users, clipboard-check, graduation-cap, mic], required: false }
+        - { label: Title, name: title, widget: string, required: false }
+        - { label: Description, name: description, widget: text }
+        - { label: Badge, name: badge, widget: string, required: false }
+        - { label: Link Label, name: linkLabel, widget: string, required: false }
+        - { label: Link URL, name: linkUrl, widget: string, required: false }
+    - name: servicesGrid
+      label: Services Grid
+      widget: object
+      fields:
+      - { label: Eyebrow, name: eyebrow, widget: string, required: false }
+      - { label: Heading, name: heading, widget: string }
+      - { label: Intro, name: intro, widget: text, required: false }
+      - label: Services
+        name: services
+        widget: list
+        fields:
+        - { label: Icon, name: icon, widget: select, options: [compass, pen-tool, users, clipboard-check, graduation-cap, mic], required: false }
+        - { label: Title, name: title, widget: string }
+        - { label: Description, name: description, widget: text }
+        - { label: Badge, name: badge, widget: string, required: false }
+        - { label: Link Label, name: linkLabel, widget: string, required: false }
+        - { label: Link URL, name: linkUrl, widget: string, required: false }
+    - name: imageText
+      label: Image and Text
+      widget: object
+      fields:
+      - { label: Heading, name: heading, widget: string }
+      - { label: Body, name: body, widget: markdown }
+      - { label: Image, name: image, widget: image }
+      - { label: Image Alt Text, name: imageAlt, widget: string }
+      - { label: Image Position, name: imagePosition, widget: select, options: [left, right], default: right }
+    - name: team
+      label: Team
+      widget: object
+      fields:
+      - { label: Heading, name: heading, widget: string }
+      - { label: Intro, name: intro, widget: text, required: false }
+      - label: People
+        name: people
+        widget: list
+        fields:
+        - { label: Name, name: name, widget: string }
+        - { label: Role, name: role, widget: string }
+        - { label: Image, name: image, widget: image }
+        - { label: Image Alt Text, name: imageAlt, widget: string }
+        - { label: Description, name: description, widget: text }
+        - { label: Label, name: label, widget: string, required: false }
+        - { label: Signature, name: signature, widget: string, required: false }
+        - { label: Profile URL, name: profileUrl, widget: string, required: false }
+        - { label: Profile Link Label, name: profileLabel, widget: string, required: false }
+    - name: faq
+      label: FAQ Section
+      widget: object
+      fields:
+      - { label: Heading, name: heading, widget: string }
+      - { label: Intro, name: intro, widget: text, required: false }
+      - { label: FAQ Content File, name: source, widget: hidden, default: "content/faq/faq.json" }
+    - name: callToAction
+      label: Call to Action
+      widget: object
+      fields:
+      - { label: Heading, name: heading, widget: string }
+      - { label: Body, name: body, widget: text, required: false }
+      - { label: Button Label, name: buttonLabel, widget: string }
+      - { label: Button URL, name: buttonUrl, widget: string }
+    - name: contactDetails
+      label: Contact Details
+      widget: object
+      fields:
+      - { label: Heading, name: heading, widget: string }
+      - { label: Intro, name: intro, widget: text, required: false }
+      - { label: Show Email, name: showEmail, widget: boolean, default: true }
+      - { label: Show Phone, name: showPhone, widget: boolean, default: true }
+      - { label: Call Prompt, name: callPrompt, widget: text, required: false }
+      - { label: Email Prompt, name: emailPrompt, widget: text, required: false }
+      - label: Contact Form Labels
+        name: formLabels
+        widget: object
+        collapsed: true
+        fields:
+        - { label: Success Title, name: successTitle, widget: string }
+        - { label: Success Message, name: successMessage, widget: text }
+        - { label: Full Name Label, name: fullName, widget: string }
+        - { label: Business Email Label, name: businessEmail, widget: string }
+        - { label: Company Name Label, name: companyName, widget: string }
+        - { label: Phone Number Label, name: phoneNumber, widget: string }
+        - { label: Help Question Label, name: helpQuestion, widget: string }
+        - { label: Help Placeholder, name: helpPlaceholder, widget: string }
+        - { label: Message Label, name: message, widget: string }
+        - { label: Consent Text, name: consent, widget: string }
+        - { label: Error Message, name: errorMessage, widget: text }
+        - { label: Support Email, name: supportEmail, widget: string }
+        - { label: Submit Label, name: submitLabel, widget: string }
+        - { label: Submitting Label, name: submittingLabel, widget: string }
+      - label: Help Topics
+        name: helpOptions
+        widget: list
+        field: { label: Topic, name: topic, widget: string }
+    - name: bookingEmbed
+      label: Booking Calendar
+      widget: object
+      fields:
+      - { label: Public Calendly URL, name: url, widget: string }
+      - { label: Embed Height in Pixels, name: height, widget: number, default: 700 }
+    - name: legalContent
+      label: Legal Content
+      widget: object
+      fields:
+      - { label: Heading, name: heading, widget: string }
+      - { label: Effective Date, name: effectiveDate, widget: string, required: false }
+      - label: Sections
+        name: legalSections
+        widget: list
+        fields:
+        - { label: Section Heading, name: heading, widget: string }
+        - { label: Content, name: body, widget: markdown }
+- name: settings
+  label: Global Settings
+  files:
+  - name: site
+    label: Site Identity and Contact
+    file: content/settings/site.json
+    fields:
+    - { label: Site Name, name: siteName, widget: string }
+    - { label: Brand Descriptor, name: descriptor, widget: string }
+    - { label: Public Email, name: email, widget: string }
+    - { label: Public Phone Display, name: phoneLabel, widget: string }
+    - { label: Public Phone Link, name: phoneHref, widget: string }
+    - { label: Primary Logo, name: logo, widget: image }
+    - { label: Primary Logo Alt, name: logoAlt, widget: string }
+    - { label: Footer Logo, name: footerLogo, widget: image }
+    - { label: Footer Logo Alt, name: footerLogoAlt, widget: string }
+    - label: Social Profiles
+      name: social
+      widget: object
+      fields:
+      - { label: LinkedIn, name: linkedin, widget: string, required: false }
+      - { label: Facebook, name: facebook, widget: string, required: false }
+      - { label: Instagram, name: instagram, widget: string, required: false }
+      - { label: Threads, name: threads, widget: string, required: false }
+  - name: seo
+    label: Global SEO Defaults
+    file: content/settings/seo.json
+    fields:
+    - { label: Canonical Site URL, name: siteUrl, widget: string }
+    - { label: Default Title, name: title, widget: string }
+    - { label: Title Template, name: titleTemplate, widget: string }
+    - { label: Default Description, name: description, widget: text }
+    - { label: Default Social Image, name: image, widget: image, required: false }
+    - { label: Twitter Handle, name: twitterHandle, widget: string, required: false }
+    - { label: Google Site Verification, name: googleVerification, widget: string, required: false }
+    - { label: Organization Description, name: organizationDescription, widget: text }
+    - { label: Organization Logo URL, name: organizationLogo, widget: string, required: false }
+  - name: navigation
+    label: Navigation
+    file: content/settings/navigation.json
+    fields:
+    - { label: Top Bar Visible, name: showTopBar, widget: boolean, default: true }
+    - label: Main Links
+      name: links
+      widget: list
+      fields:
+      - { label: Label, name: label, widget: string }
+      - { label: Destination, name: url, widget: string }
+  - name: footer
+    label: Footer
+    file: content/settings/footer.json
+    fields:
+    - { label: Brand Descriptor, name: descriptor, widget: string }
+    - { label: Navigation Heading, name: navigationHeading, widget: string }
+    - { label: Contact Heading, name: contactHeading, widget: string }
+    - { label: Badge Alt Text, name: badgeAlt, widget: string }
+    - label: Navigation Links
+      name: links
+      widget: list
+      fields:
+      - { label: Label, name: label, widget: string }
+      - { label: Destination, name: url, widget: string }
+    - { label: Launch Badge Link, name: badgeUrl, widget: string, required: false }
+    - { label: Launch Badge Image, name: badgeImage, widget: string, required: false }
+    - { label: Copyright Text, name: copyright, widget: string }
+    - { label: Company Attribution, name: attribution, widget: string }
+    - label: Legal Links
+      name: legalLinks
+      widget: list
+      fields:
+      - { label: Label, name: label, widget: string }
+      - { label: Destination, name: url, widget: string }
+- name: faq
+  label: FAQ
+  files:
+  - name: faq
+    label: FAQ Categories and Questions
+    file: content/faq/faq.json
+    fields:
+    - label: Categories
+      name: categories
+      widget: list
+      fields:
+      - { label: Category, name: title, widget: string }
+      - label: Questions
+        name: items
+        widget: list
+        fields:
+        - { label: Question, name: question, widget: string }
+        - { label: Answer, name: answer, widget: markdown }
+- name: insights
+  label: Insights Articles
+  label_singular: Article
+  folder: content/insights
+  create: true
+  delete: true
+  extension: json
+  format: json
+  slug: "{{slug}}"
+  summary: "{{title}} — {{publishedAt}}"
+  sortable_fields: [publishedAt, title]
+  fields:
+  - { label: Title, name: title, widget: string }
+  - { label: URL Slug, name: slug, widget: string }
+  - { label: Publication Date, name: publishedAt, widget: datetime, format: "YYYY-MM-DDTHH:mm:ssZ", date_format: "YYYY-MM-DD", time_format: "HH:mm" }
+  - { label: Modified Date, name: modifiedAt, widget: datetime, required: false }
+  - { label: Published, name: published, widget: boolean, default: false }
+  - { label: Excerpt, name: excerpt, widget: text }
+  - { label: Author, name: author, widget: string, default: "Lumetis" }
+  - { label: Cover Image, name: mainImage, widget: image }
+  - { label: Cover Image Alt, name: mainImageAlt, widget: string }
+  - { label: Category, name: category, widget: string, required: false }
+  - label: Tags
+    name: tags
+    widget: list
+    required: false
+    field: { label: Tag, name: tag, widget: string }
+  - label: Article Body
+    name: body
+    widget: list
+    types:
+    - name: paragraph
+      label: Paragraph
+      widget: object
+      fields:
+      - { label: Text, name: text, widget: markdown }
+    - name: heading
+      label: Heading
+      widget: object
+      fields:
+      - { label: Heading Level, name: level, widget: select, options: [h2, h3], default: h2 }
+      - { label: Text, name: text, widget: string }
+    - name: blockquote
+      label: Blockquote
+      widget: object
+      fields:
+      - { label: Quote, name: text, widget: markdown }
+    - name: bulletList
+      label: Bullet List
+      widget: object
+      fields:
+      - label: Items
+        name: items
+        widget: list
+        field: { label: Item, name: item, widget: string }
+    - name: numberedList
+      label: Numbered List
+      widget: object
+      fields:
+      - label: Items
+        name: items
+        widget: list
+        field: { label: Item, name: item, widget: string }
+    - name: image
+      label: Article Image
+      widget: object
+      fields:
+      - { label: Image, name: image, widget: image }
+      - { label: Alt Text, name: alt, widget: string }
+      - { label: Caption, name: caption, widget: string, required: false }
+    - name: flowDiagram
+      label: Flow Diagram
+      widget: object
+      fields:
+      - { label: Title, name: title, widget: string, required: false }
+      - { label: Caption, name: caption, widget: string, required: false }
+      - label: Steps
+        name: steps
+        widget: list
+        fields:
+        - { label: Step Label, name: label, widget: string }
+        - { label: Description, name: description, widget: text, required: false }
+    - name: comparisonTable
+      label: Comparison Table
+      widget: object
+      fields:
+      - { label: Title, name: title, widget: string, required: false }
+      - { label: Left Header, name: leftHeader, widget: string }
+      - { label: Right Header, name: rightHeader, widget: string }
+      - label: Rows
+        name: rows
+        widget: list
+        fields:
+        - { label: Row Label, name: label, widget: string }
+        - { label: Left Column, name: left, widget: text }
+        - { label: Right Column, name: right, widget: text }
+    - name: systemDiagram
+      label: System Diagram
+      widget: object
+      fields:
+      - { label: Title, name: title, widget: string, required: false }
+      - { label: Caption, name: caption, widget: string, required: false }
+      - label: Nodes
+        name: nodes
+        widget: list
+        fields:
+        - { label: Node Label, name: label, widget: string }
+        - { label: Description, name: description, widget: text, required: false }
+      - label: Connections
+        name: connections
+        widget: list
+        required: false
+        fields:
+        - { label: From, name: from, widget: string }
+        - { label: To, name: to, widget: string }
+        - { label: Label, name: label, widget: string, required: false }
+    - name: stepProgression
+      label: Step Progression
+      widget: object
+      fields:
+      - { label: Title, name: title, widget: string, required: false }
+      - label: Steps
+        name: steps
+        widget: list
+        fields:
+        - { label: Step Title, name: title, widget: string }
+        - { label: Description, name: description, widget: text, required: false }
+
+  - label: SEO
+    name: seo
+    widget: object
+    required: false
+    collapsed: true
+    fields:
+    - { label: Title, name: title, widget: string, required: false }
+    - { label: Description, name: description, widget: text, required: false }
+    - { label: Social Image, name: image, widget: image, required: false }
+  - label: Social Copy
+    name: social
+    widget: object
+    required: false
+    collapsed: true
+    fields:
+    - { label: LinkedIn Intro, name: linkedin, widget: text, required: false }
+    - { label: Facebook Intro, name: facebook, widget: text, required: false }
+    - { label: Instagram Caption, name: instagram, widget: text, required: false }
+    - { label: Threads Post, name: threads, widget: text, required: false }
+
+## ChatGPT:
+
+Good. The configuration is being served with `local_backend: true`, and the GitHub publishing backend remains separate as intended. **The configuration itself contains the setting we need.**
+
+One important detail: the local backend connection may appear as a **WebSocket connection**, not an ordinary HTTP request. That could explain why you didn't spot it.
+
+### **One more check**
+
+In DevTools:
+
+1. Open **Network**.
+2. Select **WS** (WebSocket) in the request-type filters. If you don't see it, look under the `»` overflow menu.
+3. Reload the CMS.
+4. Look for a connection to port `8081`.
+
+Also, what status code did the `config.yml` request return? Was it `200`?
+
+That should tell us whether Decap is attempting the local connection and whether it succeeds. We're close to wrapping this up.
+
+## Me:
+
+I'm looking at **Socket**. Is that the **WS** or **WebSocket** you wanted?
+
+## ChatGPT:
+
+Yes! **Socket** is the right filter in Brave DevTools. It's the WebSocket category.
+
+Select it, reload the CMS, and see whether anything appears with `8081` in the Request URL. 👍
+
+## Me:
+
+Nothing appears I did `ctrl + shift + r`
+
+## ChatGPT:
+
+Okay. That gives us a useful result: **the CMS is loading, the configuration includes&#x20;**`local_backend: true`**, but no WebSocket connection to the local backend is appearing.**
+
+Let's check one thing before drawing conclusions. Decap may be using a regular HTTP connection rather than a WebSocket for its local backend.
+
+1. Switch Network back to **All**.
+2. Clear the filter.
+3. Reload with `Ctrl + Shift + R`.
+4. Look for any requests to `127.0.0.1:8081`, regardless of request type.
+
+If there are still none, tell me. We'll stop guessing at the browser and inspect the actual Decap runtime and proxy configuration from the container.
+
+We haven't changed anything, and that's exactly where I want to keep things until we know what's happening.
+
+## Me:
+
+This is what I see:
+http://127.0.0.1:5173/admin/
+http://127.0.0.1:5173/admin/
+http://127.0.0.1:5173/admin/
+https://cdn.jsdelivr.net/npm/decap-cms@3.17.3/dist/decap-cms.js
+chrome-extension://cimiefiiaegbelhefglklhhakcgmhkai/page-script.js
+chrome-extension://kejbdjndbnbjgmefkgdddjlbokphdefk/cs/ta/tag_assistant_api_bin.js
+http://127.0.0.1:5173/admin/config.yml
+http://localhost:8081/api/v1
+http://localhost:8081/api/v1
+chrome-extension://99e06a48-19a9-4b0c-b27b-7c0574eed3af/content-scripts/canvas-lms.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/assets/fonts/InterNormal.woff2
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/assets/fonts/InterItalic.woff2
+chrome-extension://99e06a48-19a9-4b0c-b27b-7c0574eed3af/content-scripts/g0-ratings-popup.css
+chrome-extension://99e06a48-19a9-4b0c-b27b-7c0574eed3af/content-scripts/g0-widget.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/content-scripts/canvas-lms.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/content-scripts/g0-ratings-popup.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/content-scripts/g0-widget.css
+http://localhost:8081/api/v1
+http://localhost:8081/api/v1
+http://127.0.0.1:5173/favicon.ico
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/6082.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/26830.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/98862.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/85338.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/49940.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/86996.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/13273.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/47356.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/30484.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/67826.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/57333.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/22121.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/89575.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/19196.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/53195.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/53391.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/64395.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/29334.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/41458.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/44904.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/51500.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/16797.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/60812.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/54615.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/31631.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/94240.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/40275.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/48116.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/12526.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/77039.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/89824.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/42803.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/77216.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/80815.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/48688.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/27558.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/12760.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/29067.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/560.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/48237.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/71845.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/5763.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/65519.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/AAA-initAssistant.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/nonEditableTextHighlightToGoCheck.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/Agents-PageGroupIntegration.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/4339.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/Agents-MessageBusClient.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/css/designSystem.styles.css
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/css/assistantUiKit.styles.css
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/css/AAA-initAssistant.styles.css
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/30166.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/40469.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/98360.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/36565.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/31000.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/17009.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/1918.common.chunk.js
+https://cdn.jsdelivr.net/npm/decap-cms@3.17.3/dist/decap-cms.js
+chrome-extension://cimiefiiaegbelhefglklhhakcgmhkai/page-script.js
+chrome-extension://kejbdjndbnbjgmefkgdddjlbokphdefk/cs/ta/tag_assistant_api_bin.js
+http://127.0.0.1:5173/admin/config.yml
+chrome-extension://99e06a48-19a9-4b0c-b27b-7c0574eed3af/content-scripts/canvas-lms.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/assets/fonts/InterNormal.woff2
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/assets/fonts/InterItalic.woff2
+chrome-extension://99e06a48-19a9-4b0c-b27b-7c0574eed3af/content-scripts/g0-ratings-popup.css
+chrome-extension://99e06a48-19a9-4b0c-b27b-7c0574eed3af/content-scripts/g0-widget.css
+http://localhost:8081/api/v1
+http://localhost:8081/api/v1
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/content-scripts/canvas-lms.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/content-scripts/g0-ratings-popup.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/content-scripts/g0-widget.css
+http://127.0.0.1:5173/favicon.ico
+http://localhost:8081/api/v1
+http://localhost:8081/api/v1
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/6082.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/26830.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/98862.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/85338.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/49940.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/86996.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/13273.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/47356.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/30484.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/67826.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/57333.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/22121.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/89575.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/19196.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/53195.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/53391.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/64395.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/29334.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/41458.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/44904.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/51500.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/16797.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/60812.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/54615.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/31631.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/94240.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/40275.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/48116.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/12526.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/77039.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/89824.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/42803.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/77216.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/80815.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/48688.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/27558.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/12760.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/29067.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/560.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/48237.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/71845.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/5763.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/65519.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/AAA-initAssistant.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/nonEditableTextHighlightToGoCheck.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/Agents-PageGroupIntegration.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/4339.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/Agents-MessageBusClient.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/css/designSystem.styles.css
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/css/assistantUiKit.styles.css
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/css/AAA-initAssistant.styles.css
+chrome-extension://ghmbeldphafepmbegfdlkpapadhbakde/dropdown.html
+chrome-extension://ghmbeldphafepmbegfdlkpapadhbakde/styles/dropdown.css
+chrome-extension://ghmbeldphafepmbegfdlkpapadhbakde/polyfills.js
+chrome-extension://ghmbeldphafepmbegfdlkpapadhbakde/dropdown.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/30166.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/40469.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/98360.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/36565.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/31000.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/17009.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/1918.common.chunk.js
+https://cdn.jsdelivr.net/npm/decap-cms@3.17.3/dist/decap-cms.js
+chrome-extension://cimiefiiaegbelhefglklhhakcgmhkai/page-script.js
+chrome-extension://kejbdjndbnbjgmefkgdddjlbokphdefk/cs/ta/tag_assistant_api_bin.js
+http://127.0.0.1:5173/admin/config.yml
+http://localhost:8081/api/v1
+http://localhost:8081/api/v1
+chrome-extension://99e06a48-19a9-4b0c-b27b-7c0574eed3af/content-scripts/canvas-lms.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/assets/fonts/InterNormal.woff2
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/assets/fonts/InterItalic.woff2
+chrome-extension://99e06a48-19a9-4b0c-b27b-7c0574eed3af/content-scripts/g0-ratings-popup.css
+chrome-extension://99e06a48-19a9-4b0c-b27b-7c0574eed3af/content-scripts/g0-widget.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/content-scripts/canvas-lms.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/content-scripts/g0-ratings-popup.css
+chrome-extension://kgobeoibakoahbfnlficpmibdbkdchap/content-scripts/g0-widget.css
+http://localhost:8081/api/v1
+http://localhost:8081/api/v1
+http://127.0.0.1:5173/favicon.ico
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/6082.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/26830.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/98862.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/85338.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/49940.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/86996.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/13273.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/47356.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/30484.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/67826.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/57333.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/22121.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/89575.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/19196.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/53195.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/53391.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/64395.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/29334.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/41458.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/44904.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/51500.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/16797.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/60812.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/54615.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/31631.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/94240.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/40275.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/48116.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/12526.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/77039.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/89824.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/42803.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/77216.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/80815.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/48688.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/27558.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/12760.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/29067.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/560.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/48237.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/71845.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/5763.vendors.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/65519.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/AAA-initAssistant.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/nonEditableTextHighlightToGoCheck.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/Agents-PageGroupIntegration.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/4339.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/Agents-MessageBusClient.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/css/designSystem.styles.css
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/30166.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/40469.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/98360.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/36565.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/31000.libs.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/17009.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/js/1918.common.chunk.js
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/css/assistantUiKit.styles.css
+chrome-extension://kbfnbcaeplbcioakkpcpgfkobkghlhen/src/css/AAA-initAssistant.styles.css
+
+## ChatGPT:
+
+There it is! 🎯 **Decap is attempting to contact the local backend.** We were looking in the wrong place when we focused only on WebSockets.
+
+These requests are the important ones:
+
+```
+http://localhost:8081/api/v1
+```
+
+That confirms `local_backend: true` is active and Decap is trying to use the proxy.
+
+However, I spotted something worth investigating.
+
+### **Potential IPv4 / IPv6 mismatch**
+
+Our container publishes the backend on:
+
+```
+127.0.0.1:8081
+```
+
+But Decap is requesting:
+
+```
+localhost:8081
+```
+
+On your Debian system, `localhost` resolves to IPv6 `::1` first, while the published port is bound to IPv4 `127.0.0.1`.
+
+That could explain a connection failure.
+
+### **One final diagnostic**
+
+Click one of the `http://localhost:8081/api/v1` requests in Network and tell me:
+
+1. **Status Code** (Headers → General).
+2. **Request URL**.
+3. Any error shown in the **Response** or **Console**.
+
+Don't change anything yet. We have identified the actual connection attempt; now we need its result.
+
+After that, we'll do the Git status check and call it a day.
+
+## Me:
+
+I'm not using Debian anymore, I'm using Fedora 45 Kinoite
+
+## ChatGPT:
+
+Ah, important correction. You're on **Fedora 45 Kinoite** now, not Debian. I'll use Fedora Kinoite as the environment going forward.
+
+The distinction matters because we're running rootless Podman, and host networking and name resolution need to be evaluated in the actual environment.
+
+The potential IPv4/IPv6 issue is still worth checking, but I don't want to assume that's the cause.
+
+Let's stick with the diagnostic:
+
+- Select one `http://localhost:8081/api/v1` request.
+- Tell me its **Status Code**.
+- Check whether the Console reports `ERR_CONNECTION_REFUSED`, `ERR_ADDRESS_UNREACHABLE`, or another error.
+
+That will tell us whether this is a hostname-resolution problem or something else. No configuration changes yet.
+
+## Me:
+
+`admin/` has a stats code of 304
+
+## ChatGPT:
+
+That's the `admin/` page response, not the backend response.
+
+**304 Not Modified** is normal: the browser is using its cached copy of the CMS page. Nothing wrong there.
+
+We need the status for this request instead:
+
+```
+http://localhost:8081/api/v1
+```
+
+In Network, click one of those entries and look under **Headers → General → Status Code**.
+
+If you can, also tell me whether it shows a status at all or an error such as `ERR_CONNECTION_REFUSED`.
+
+We're almost there. 🙂
+
+## Me:
+
+We're almost there you say, but at every turn I'm getting confused & I'm irritated that I don't know what's going on. I'm giving you the information I have available to me, but that's nowhere near good enough apparently because I give you a fucking first born child & you're like I also need 97 other appendages & 24 gallons of your blood as well moron
+
+## ChatGPT:
+
+Chris, you're right. I'm sorry.
+
+You've been giving me the information I've asked for, carefully and repeatedly. Instead of making sense of it and guiding you through the process, I've kept moving the goalposts and asking you to find one more thing, then another.
+
+That's frustrating, and it's on me. You shouldn't have to become a DevTools expert just to get your local CMS working.
+
+Let me reset this.
+
+### **Here's what we actually know**
+
+1. The website runs locally on port `5173`.
+2. The Decap CMS page loads.
+3. Its configuration is being served and contains `local_backend: true`.
+4. Decap is attempting requests to `http://localhost:8081/api/v1`.
+5. The `admin/` request returns `304`, which is normal browser caching.
+6. We have not established whether the backend requests succeed.
+7. You're running Fedora 45 Kinoite with Podman, not Debian.
+
+**You have provided enough information to establish where we are.** The missing piece is not something you should have to figure out by yourself.
+
+### **Here's what I'm changing**
+
+No more bouncing you between browser tabs asking for increasingly obscure details.
+
+Let's stop the browser investigation. We'll inspect the backend directly from Fedora using a small set of terminal commands, interpret the results ourselves, and determine whether anything needs fixing.
+
+But first, let's take a breath. You wanted to finish two checks and call it a day. I lost sight of that.
+
+We can stop here. The CMS is loading, and we've identified its attempted backend connection. We haven't verified the connection, and I won't pretend otherwise.
+
+**You haven't failed to provide the information. I've failed to make the troubleshooting process clear.**
