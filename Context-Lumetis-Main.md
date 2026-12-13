@@ -2,73 +2,133 @@
 
 ## Current State
 
-**Last updated:** 12-13-2026  
-**Active workstream:** Lumetis website — local development container and Decap CMS local backend connectivity  
-**Status:** Decap's container-side listener has been corrected and verified. The replacement development container was created with the intended loopback-only proxy port mapping but is not running; startup failure is not yet diagnosed. No repository source files or website configuration have been changed.
+**Last updated:** 2026-12-13  
+**Active workstream:** Lumetis website — local Vite development server and Decap CMS local backend  
+**Status:** The local frontend is running, the Decap proxy is listening and reachable on the host, and the Decap admin interface opens. The browser interface loading is confirmed; successful CMS-to-proxy API operations and the Netlify OAuth/publishing flow are not yet confirmed.
 
 ### Where we stand
 
-- **Website repository:** Work is on `ItsCDubb/lumetis-main`, branch `development`. Leave `main` untouched.
-- **Repository baseline (verified 2026-12-13):** Local working tree was clean at commit `12605956038c3eda7d23ed6ab5b5defe85ea19d8`, matching `origin/development`. No source changes were made during this container investigation.
-- **Original development container:** The original `lumetis-dev` container used `docker.io/oven/bun:latest`, `--network pasta`, working directory `/workspace`, a read/write bind mount of the website repository at `/workspace`, and command `bun run dev -- --host 0.0.0.0`. It published container port 8080 as host port 5173 on `0.0.0.0`. Its inspected configuration had no port 8081 mapping.
-- **Original container preservation:** The original container was stopped and renamed to `lumetis-dev-backup` before creating the replacement. Keep it until the replacement and CMS are verified. Its configuration/state is preserved as a rollback option; it is not the active container.
-- **Decap server binding diagnosis:** Running `podman exec -it lumetis-dev bun run cms:local` used the `decap-server` 3.12.0 compatibility wrapper. Although invoked with `--host 0.0.0.0`, that wrapper calls `runDevServer()` without passing CLI arguments, so it ignored the host flag and listened only on loopback port 8081. The actual `@decap/cli` command supports the host option.
-- **Verified Decap listener:** Running `node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0` produced “Decap CMS Proxy Server listening on 0.0.0.0:8081”. The container's `/proc/net/tcp` then showed listeners on `00000000:1F90` (8080) and `00000000:1F91` (8081), both in LISTEN state. A request to `http://127.0.0.1:8081/api/v1` returned HTTP 404 “Cannot GET /api/v1”; this established that the server accepted the connection, not that this GET path is a valid API operation.
-- **Security constraint:** The Decap filesystem proxy has no authentication and can read/write repository files. It must not be exposed to the LAN. The intended host mapping is strictly `127.0.0.1:8081:8081`.
-- **Replacement container creation (2026-12-13):** A new container named `lumetis-dev` was created with the same image, `pasta` network, repository bind mount, working directory, and Vite command, plus port mappings `0.0.0.0:5173:8080` and `127.0.0.1:8081:8081`. Podman returned container ID `977bdf80aa3204d66337f20d6251f551b383c1656feff5d4c20b2c529873a23d`.
-- **Replacement container failure:** Immediately afterward, `podman port lumetis-dev` returned no mappings, `curl -4 -I http://127.0.0.1:5173/` failed to connect, and `podman exec` reported “can only create exec sessions on running containers: container state improper”. Therefore the replacement container is not running. Its exact exit status, error, and logs have not yet been supplied; do not guess the cause.
-- **Host localhost note:** Earlier testing established that `localhost` resolves IPv6 `::1` before IPv4 on this host; Vite's published port worked at `http://127.0.0.1:5173/` but failed through `http://localhost:5173/` over IPv6. Continue using the explicit IPv4 URL during diagnosis.
-- **CMS/authentication distinction:** The local filesystem proxy and Netlify OAuth are separate flows. Fixing local proxy connectivity does not, by itself, resolve the previously observed Netlify `/auth/done` Authentication Error (“We couldn't reach your sign-in provider”). The OAuth root cause remains unknown.
-- **No project changes:** No website source/configuration files, package files, lockfiles, commits, pushes, or deployments were changed during this session. The work so far has been local container/process diagnosis only.
+- **Website repository:** `ItsCDubb/lumetis-main`, branch `development`. Leave `main` untouched.
+- **Host repository path:** `/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main`.
+- **Last verified repository baseline:** Commit `12605956038c3eda7d23ed6ab5b5defe85ea19d8`, matching `origin/development`, with a clean working tree before the container work. The `predev` lifecycle subsequently ran sitemap and robots generation; inspect `git status` before assuming the working tree is still clean.
+- **Active container:** `lumetis-dev`, ID `98170269d8dc6832e747686c7186c76305d1a07b0e346ef1d52a7f726eccf833` (short ID `98170269d8dc`). It uses `docker.io/oven/bun:latest`, `--network pasta`, working directory `/workspace`, and a read/write bind mount of the host repository at `/workspace` with SELinux relabel option `:Z`.
+- **Preserved container:** The original container remains stopped and renamed `lumetis-dev-backup`; do not remove it until the replacement setup has been fully verified.
+- **SELinux root cause and fix (verified):** The host repository was labeled with SELinux categories that did not match the rootless container's process categories. A test bind mount with `:Z` succeeded, and the replacement container started successfully with `-v "$PWD:/workspace:rw,Z"`. This resolved the container's `CouldntReadCurrentDirectory` startup failure. The repository's SELinux label was relabeled for the private container.
+- **Frontend startup:** The container runs `bun run dev -- --host 0.0.0.0`. Bun executes the `predev` scripts first: sitemap generation, robots generation, and sitemap validation. On the successful start, output reported `sitemap.xml` with 14 entries (10 static + 4 posts), `robots.txt` generated, and sitemap validation passed. Vite 5.4.19 became ready on container port 8080.
+- **Frontend host mapping and check:** Container port 8080 is published as host port 5173. `curl -I http://127.0.0.1:5173/` returned HTTP 200. Open the local site at `http://127.0.0.1:5173/`.
+- **IPv4 note:** On this host, `localhost` resolves IPv6 `::1` before IPv4, and the Vite mapping has been verified through IPv4. Prefer `127.0.0.1` rather than `localhost` for local testing.
+- **Decap proxy startup:** Do not use the `decap-server --host 0.0.0.0` compatibility wrapper. Version 3.12.0 ignores the supplied host flag because it invokes `runDevServer()` without forwarding arguments. Start the actual CLI directly:
+  `node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0`.
+- **Decap proxy host mapping:** Container port 8081 is published strictly as `127.0.0.1:8081:8081`. The proxy listens on `0.0.0.0:8081` inside the container so Podman can forward to it.
+- **Decap proxy verification:** The detached CLI start returned process/container exec ID `f5101fdce76a571d891c2384093431e0301435e858c7dc498634f08937be3a4c`. The container's `/proc/net/tcp` showed `00000000:1F91` in LISTEN state. A host request to `http://127.0.0.1:8081/` returned Express HTTP 404 `Cannot GET /`. This is expected for the undefined root route and confirms the host reaches the Express service; it does not test the CMS API route.
+- **Admin interface:** `http://127.0.0.1:5173/admin/` opened successfully in the user's browser. This confirms Vite serves the admin interface. It does not yet prove that Decap has successfully completed API requests to the local proxy.
+- **Security boundary:** Decap's local filesystem proxy is unauthenticated and can read/write repository files. Keep the host mapping at `127.0.0.1:8081` only. Never publish host port 8081 on `0.0.0.0`, the LAN, or the public internet.
+- **OAuth distinction:** Local Decap proxy connectivity and Netlify OAuth are separate flows. The previously observed Netlify `/auth/done` sign-in-provider error remains unresolved; no OAuth fix has been established.
+- **No source/config changes intentionally made:** No website source, CMS config, package manifest, lockfile, or repository commit was intentionally changed during this container recovery. The predev scripts did write/generate `sitemap.xml` and `robots.txt`; check the working tree to establish whether those outputs differ from Git.
+
+### Run the local frontend and backend
+
+Run these commands from the website repository directory. Keep the backend bound to the host loopback address.
+
+**Normal startup when the container already exists:**
+
+```bash
+cd "/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main"
+
+# Start the container; its configured command starts Vite and runs predev.
+podman start lumetis-dev
+
+# Start the Decap proxy separately inside the running container.
+podman exec -d lumetis-dev \
+  node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0
+```
+
+**If the container does not exist and needs to be recreated** (the backup container is separate; do not overwrite it):
+
+```bash
+cd "/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main"
+
+podman run -d \
+  --name lumetis-dev \
+  --network pasta \
+  -p 0.0.0.0:5173:8080 \
+  -p 127.0.0.1:8081:8081 \
+  -v "$PWD:/workspace:rw,Z" \
+  -w /workspace \
+  docker.io/oven/bun:latest \
+  bun run dev -- --host 0.0.0.0
+
+podman exec -d lumetis-dev \
+  node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0
+```
+
+**Verify both services:**
+
+```bash
+podman ps --filter name=lumetis-dev
+
+# Frontend should return HTTP 200.
+curl -I --max-time 5 http://127.0.0.1:5173/
+
+# Proxy root is not a defined API route; an Express 404 is expected.
+curl -i --max-time 5 http://127.0.0.1:8081/
+
+# Confirm the proxy listener inside the container (1F91 is hexadecimal port 8081).
+podman exec lumetis-dev sh -c \
+  'cat /proc/net/tcp /proc/net/tcp6 | grep -i ":1F91" || true'
+```
+
+Then open:
+- Website: `http://127.0.0.1:5173/`
+- Decap admin: `http://127.0.0.1:5173/admin/`
+
+The Decap CLI launched with `podman exec -d` is a separate process; starting/restarting the container starts Vite but does not automatically start that detached proxy process. Run the `podman exec -d` command after each container start. No persistent combined startup script or package change has been made.
 
 ### Decisions locked in
 
-- Work on `ItsCDubb/lumetis-main` using the `development` branch. Leave `main` untouched.
+- Work on `ItsCDubb/lumetis-main` using `development`; leave `main` untouched.
 - Preserve the existing website design and working infrastructure; inspect before changing or rebuilding anything.
 - Position Lumetis around understanding business operations, identifying systems/process/technology friction, and improving outcomes. AI and implementation technologies are capabilities, not the whole offer.
 - Prefer FOSS, existing tools, and free options. Spend only when a paid service solves a justified problem.
 - Do not depend on Systenica for the immediate publishing workflow; it is not ready for operational use.
-- Keep the unauthenticated Decap proxy bound to container `0.0.0.0` only as needed for container port forwarding, and publish it on the host at `127.0.0.1` only. Never publish host port 8081 on `0.0.0.0`.
-- Do not change CMS, OAuth, Vite, package, or repository configuration until the current container startup failure and actual CMS connection behavior are established.
-- Do not repeat diagnostics already completed on 2026-12-11 unless a new test requires them.
+- Keep the unauthenticated Decap proxy host-published on loopback only.
+- Keep local backend connectivity and Netlify OAuth as separate investigations.
+- Do not change CMS, OAuth, Vite, package, or repository configuration until the observed behavior demonstrates a need.
 
 ### Decision NOT taken (so future sessions don't relitigate)
 
-- Whether the proposed **$300 diagnostic** price should be displayed publicly. The proposed deliverable is a written assessment of findings, 2–3 implementation options, and realistic time/cost estimates; implementation remains optional. The price and offer still need final confirmation.
-- The final CMS and scheduling implementation. Decap CMS is being tested as a possible editorial interface; it does not provide native timed publishing. Netlify-hosted publishing with separate scheduling automation remains a proposal, not a finalized architecture.
+- Whether the proposed **$300 Independent Operational & Technology Assessment** price should be displayed publicly. Its deliverables include assessment of existing systems/processes, operational bottlenecks and underlying causes, 2–3 implementation strategies, realistic time/cost estimates, and a written report the client owns. The engagement is limited to two consulting hours; implementation remains optional.
+- The final CMS and scheduling implementation. Decap is being tested as an editorial interface; it does not provide native timed publishing. Netlify-hosted publishing with separate scheduling automation remains a proposal, not a finalized architecture.
 - Final website copy, page structure, and Ideal Client Profile criteria.
 - The root cause and final fix for the Decap/Netlify OAuth failure.
-- Whether the replacement container should use a different startup arrangement. Keep Vite and Decap separate for now; no startup-script or Compose change has been authorized.
+- Whether to create a persistent one-command startup arrangement for Vite and Decap. Current verified approach is two commands; do not change project scripts without authorization.
 
 ### Open questions / blockers
 
-- [ ] Diagnose why replacement container `977bdf80aa32` exited or failed to start. Obtain `podman ps -a --filter name=lumetis-dev`, `podman logs lumetis-dev`, and the actual `podman inspect` state fields (status, exit code, error, start/finish timestamps). The user most recently pasted the inspect command but did not include its output.
-- [ ] Confirm the replacement container's published port bindings once it is running: `8080/tcp -> 0.0.0.0:5173` and `8081/tcp -> 127.0.0.1:8081`.
-- [ ] Start Decap with the verified CLI entry point, not the `decap-server` compatibility wrapper: `node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0`.
-- [ ] Verify host access to `http://127.0.0.1:8081` and then inspect the CMS browser Network/Console behavior at `http://127.0.0.1:5173/admin/`. A generic 404 at `/` is not sufficient to prove or disprove the CMS API path.
-- [ ] Determine whether `local_backend: true` connects to the host proxy correctly with the current Decap config; do not change `config.yml` until the request URL and response are observed.
-- [ ] Separately identify why Netlify reports that it cannot reach the configured sign-in provider during `/auth/done`. The previously completed response-header and popup-opener checks should not be repeated without a specific reason.
-- [ ] Once authentication works, verify the complete Decap-to-GitHub publishing flow.
+- [ ] Inspect the browser's Decap Network/Console activity and confirm that `local_backend: true` is actually using the local proxy successfully. A page rendering and a generic Express 404 at `/` are not sufficient proof.
+- [ ] Verify the CMS can load collection data through the local backend. Do not save/publish until the target behavior and repository write path are understood.
+- [ ] Check `git status --short --branch` after the sitemap/robots predev generation and inspect any changes; do not discard or commit generated changes without reviewing them.
+- [ ] Separately investigate the Netlify `/auth/done` failure from the first failing request/redirect in the browser Network panel. Previously completed popup-opener and response-header checks should not be repeated without a specific reason.
+- [ ] Once authentication works, verify the complete Decap-to-GitHub publishing flow on `development`.
 - [ ] Inspect the current `development` branch and live site to establish the actual application structure, routes, content model, and deployment workflow.
 - [ ] Finalize the diagnostic offer and decide whether its price is public.
 - [ ] Determine whether Decap is compatible with the existing site and choose the simplest reliable scheduler, if needed.
 
 ### Next steps
 
-1. First collect the actual startup diagnostics for the new `lumetis-dev` container. The inspect command was pasted in the latest message, but no command output was included. Do not assume the exit code or cause.
-2. Once the container startup issue is understood, restore Vite and verify the two port bindings. Keep host port 8081 loopback-only.
-3. Start the Decap proxy with `node node_modules/@decap/cli/dist/cli.cjs dev --host 0.0.0.0` and verify it from the host.
-4. Open the admin page using `http://127.0.0.1:5173/admin/`; inspect the actual browser request made by Decap to its local backend before changing CMS configuration.
-5. Keep local backend connectivity and Netlify OAuth as separate investigations. After local backend behavior is understood, resume the OAuth failure from the first failing request/redirect in the Network panel.
-6. After authentication is resolved, verify publishing end to end, then return to website structure, positioning, and remaining publishing requirements.
+1. Confirm local CMS-to-proxy API communication in the browser. Inspect the actual request URL, status, and response involving port 8081; avoid inferring API success from the admin page opening.
+2. Review `git status` and any generated sitemap/robots diffs. Preserve intentional changes; don't commit blindly.
+3. If the local backend is healthy, stop for today or make one small, reversible CMS read-only check. Do not attempt the OAuth/publishing flow unless there's still time and energy.
+4. Next session: diagnose Netlify OAuth independently, then test publishing to the `development` branch and verify the site build/deploy path.
+5. After the publishing pipeline is understood, return to the actual business objective: finalize the site content/positioning and the entry-level diagnostic offer, rather than spending more time polishing development infrastructure.
 
 ### Session boundary
 
-This update records work performed on **2026-12-13**. The full historical context was retained below this section. The existing Decap server's binding issue was isolated to the compatibility wrapper ignoring `--host`; the actual CLI successfully bound to `0.0.0.0:8081` inside the container. The original container was preserved as `lumetis-dev-backup`. A replacement container was created with the required loopback-only host mapping for 8081, but it was not running immediately after creation. Its startup diagnostics remain outstanding. No repository source/configuration changes or deployments were made.
+This update records the work completed on **2026-12-13**. The full historical conversation context remains below this section, unchanged. The root cause of the container startup failure was SELinux label mismatch; the private `:Z` bind mount fixed it. The Vite frontend is confirmed running with HTTP 200, the Decap proxy is confirmed listening and reachable from the host, and the admin interface opens. The browser's successful CMS-to-proxy API behavior, Netlify OAuth, and end-to-end publishing remain unverified.
 
 ### Pointers
 
-- **Full historical discussion:** `Conversation Context` below; the historical discussion has been preserved.
+- **Full historical discussion:** `Conversation Context` below; preserved without modification.
 - **Website repository:** `ItsCDubb/lumetis-main` — work on `development`, leave `main` untouched.
 - **Context repository:** `ItsCDubb/lumetis-context`, branch `main`.
 - **Publishing requirements:** Write when available (typically Sunday), schedule for the 1st or 15th, publish automatically, avoid a recurring CMS subscription, and retain ownership of Markdown content.
