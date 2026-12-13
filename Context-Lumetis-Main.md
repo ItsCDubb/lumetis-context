@@ -12401,7 +12401,7 @@ I'd approach this in stages:
 
 The end result should be one backend where you can manage the entire public-facing Lumetis website—content, sections, images, navigation and SEO—without having to open the source code for routine changes.
 
-# Me:
+## Me:
 
 Then let's make 1-7 happen
 
@@ -14543,19 +14543,19 @@ steps: - uses: actions/checkout@v4
 === SEO workflow ===
 name: Verify Production SEO URLs
 
-# Runs scripts/verify-seo-urls.ts against https://lumetis.io to confirm that
+### Runs scripts/verify-seo-urls.ts against https://lumetis.io to confirm that
 
-# robots.txt and sitemap.xml are reachable and that www → apex redirects
+### robots.txt and sitemap.xml are reachable and that www → apex redirects
 
-# resolve correctly. Lovable publishes from the UI, so the closest trigger to
+### resolve correctly. Lovable publishes from the UI, so the closest trigger to
 
-# "after every production deploy" is:
+### "after every production deploy" is:
 
-# - push to main (code that backs the next publish is now live in repo)
+### - push to main (code that backs the next publish is now live in repo)
 
-# - schedule (hourly) (catches DNS/edge regressions even without a deploy)
+### - schedule (hourly) (catches DNS/edge regressions even without a deploy)
 
-# - workflow_dispatch (run on demand right after clicking Publish)
+### - workflow_dispatch (run on demand right after clicking Publish)
 
 on:
 push:
@@ -26815,3 +26815,1112 @@ for (const url of urls) {
 That last check is particularly useful: it separates a Vite/server problem from a host-to-container networking problem.
 
 **No changes yet.** Once we have these results, we can identify the actual root causes, distinguish application defects from test-contract mismatches, and make a controlled correction without disturbing the CMS migration or existing form behavior.
+
+## Me:
+
+1. Good Morning! Please read the latest `Context-Lumetis-Main` in the `ItsCDubb/lumetis-context` repo. Please read the whole thing, not just `Current State` as that has not been updated!
+2. I shut down my entire computer, so nothing is running; we're starting fresh.
+3. I didn't run any code or commands in the terminal before I got here.
+4. The overall goal is to get `bun` verified as the only package manager for the site. Convert the site to a **CMS-**&#x64;riven site & to fix the authentication issues on the development side so we can test this before we put it on main. We're also going to be looking at adding a scheduling & social media sharing set of plugins for Decap CMS
+
+## ChatGPT:
+
+Good morning, Chris! ☕ Let's get a clean start.
+
+I've located the repository and confirmed the document:
+
+- **Repository:** `ItsCDubb/lumetis-context`
+- **Branch:** `main`
+- **File:** `Context-Lumetis-Main.md`
+- **File size:** 1,700,343 bytes
+- **Git blob SHA:** `bd955488fde07d8d61b0a4814f827043580d60b7`
+
+I've confirmed that this is a substantial historical record, not just a short status document. Its opening Current State section was last updated December 11, 2026.
+
+A few important baseline facts from that section:
+
+1. The website work belongs on `development` in `ItsCDubb/lumetis-main`.
+2. Production `main` must remain untouched.
+3. The existing site design and infrastructure should be preserved.
+4. Decap CMS authentication is unresolved.
+5. We must establish the actual failure before changing OAuth or networking configuration.
+
+I will treat the historical conversation as important context, rather than treating the outdated Current State section as the complete authority.
+
+### **1. What the historical record establishes**
+
+I retrieved the complete document: **26,818 lines**, approximately 1.7 MB. I also reviewed the historical conversations after Current State, including the December 12 work.
+
+Here is the more accurate project position.
+
+#### **Bun migration**
+
+| Item                     | Last recorded result             |
+| ------------------------ | -------------------------------- |
+| Bun                      | 1.4.5                            |
+| `packageManager`         | `bun@1.4.5`                      |
+| `bun.lock`               | Authoritative lockfile           |
+| `package-lock.json`      | Removed in working tree          |
+| `bun.lockb`              | Removed in working tree          |
+| `decap-server`           | Explicit dev dependency, 3.12.0  |
+| `@lhci/cli`              | Explicit dev dependency, 0.17.0  |
+| `tsx`                    | Explicit dev dependency, 4.23.16 |
+| Frozen installation      | Passed                           |
+| Playwright configuration | Updated to use Bun               |
+| Unit tests               | 1 passed                         |
+| SEO tests                | 108 passed                       |
+| E2E tests                | 92 passed, 34 failed             |
+| Accessibility            | 15 passed, 15 failed             |
+| ESLint                   | 24 errors, 8 warnings            |
+
+These are historical results, not fresh verification.
+
+One important detail: Playwright's browser dependencies were installed inside the existing container. We'll need to determine whether that environment remains intact.
+
+#### **CMS architecture**
+
+The intended architecture is:
+
+**Decap CMS**
+
+Content authoring and management
+
+**Content repository**
+
+Markdown, JSON, images, metadata
+
+**Publishing services**
+
+Scheduling and social distribution
+
+**React frontend**
+
+Rendering, layout, presentation and interactions
+
+**Lumetis website**
+
+The important distinction: Decap should manage the entire site's content, not just Insights.
+
+That includes:
+
+- Pages and their sections.
+- Navigation and footer.
+- SEO and social metadata.
+- Images and media.
+- FAQs and other structured content.
+- Insights articles.
+
+React remains responsible for presentation.
+
+#### **Scheduling and social media**
+
+I agree with keeping these as separate responsibilities.
+
+1. **Scheduling:** Determines when content becomes eligible for publication.
+2. **Social integrations:** Handle individual networks, authentication, formatting and distribution.
+3. **Decap:** Remains the editorial interface and content source.
+
+We should investigate actual Decap-compatible extensions and integration options before selecting anything.
+
+Your publishing requirements remain:
+
+- Write when convenient, typically Sunday.
+- Schedule for the 1st or 15th.
+- Publish automatically.
+- No recurring CMS subscription.
+- Retain ownership of the content.
+
+#### **Authentication**
+
+We have already established:
+
+- Netlify's `/auth/done` returned an Authentication Error.
+- The failure occurred before a successful authorization handoff to Decap.
+- The popup's opener was present in the later investigation.
+- The actual provider failure remains unidentified.
+
+We should continue from the existing evidence, not repeat completed diagnostics.
+
+### **2. Fresh-start procedure**
+
+First, I want to establish the actual state of your computer and repository.
+
+**Nothing gets started, installed, modified, committed or pushed yet.**
+
+From your existing `lumetis-main` repository directory on the host, run:
+
+```
+printf '\n=== LOCATION ===\n'
+pwd
+
+printf '\n=== BRANCH ===\n'
+git branch --show-current
+
+printf '\n=== WORKING TREE ===\n'
+git status --short --branch
+
+printf '\n=== CHANGED FILES ===\n'
+git diff --name-status
+
+printf '\n=== STAGED CHANGES ===\n'
+git diff --cached --name-status
+
+printf '\n=== PACKAGE MANAGER FILES ===\n'
+git ls-files | grep -E '(^|/)(package\.json|package-lock\.json|bun\.lockb?|pnpm-lock\.yaml|yarn\.lock)$'
+
+printf '\n=== PODMAN CONTAINERS ===\n'
+podman ps -a
+
+printf '\n=== PODMAN IMAGES ===\n'
+podman images
+```
+
+This is entirely read-only.
+
+I particularly want to establish whether the previous uncommitted changes survived the shutdown and whether the old development container is still available.
+
+### **3. Our working order**
+
+Here's the sequence I propose:
+
+| Phase | Objective                                               |
+| ----- | ------------------------------------------------------- |
+| 1     | Verify fresh repository and environment state           |
+| 2     | Finish and verify Bun as the sole package manager       |
+| 3     | Complete the CMS-driven content architecture            |
+| 4     | Resolve Decap authentication on development             |
+| 5     | Verify CMS editing, saving and GitHub publishing        |
+| 6     | Investigate scheduling and social publishing extensions |
+| 7     | Complete application and browser testing                |
+| 8     | Review everything before considering a merge to main    |
+
+**One non-negotiable boundary:** We work exclusively on `development`. We do not trigger production builds, merge, or modify `main`.
+
+And we'll preserve the existing website design. We're changing how content is managed, not redesigning Lumetis.
+
+Let's establish the actual repository state first. Send me that terminal output, and we'll pick up exactly where the work left off.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ printf '\n=== LOCATION ===\n' \
+pwd \
+&#x20;\
+printf '\n=== BRANCH ===\n' \
+git branch --show-current \
+&#x20;\
+printf '\n=== WORKING TREE ===\n' \
+git status --short --branch \
+&#x20;\
+printf '\n=== CHANGED FILES ===\n' \
+git diff --name-status \
+&#x20;\
+printf '\n=== STAGED CHANGES ===\n' \
+git diff --cached --name-status \
+&#x20;\
+printf '\n=== PACKAGE MANAGER FILES ===\n' \
+git ls-files | grep -E '(^|/)(package\\.json|package-lock\\.json|bun\\.lockb?|pnpm-lock\\.yaml|yarn\\.lock)$' \
+&#x20;\
+printf '\n=== PODMAN CONTAINERS ===\n' \
+podman ps -a \
+&#x20;\
+printf '\n=== PODMAN IMAGES ===\n' \
+podman images \
+&#x20;\
+\=== LOCATION === \
+/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main \
+&#x20;\
+\=== BRANCH === \
+development \
+&#x20;\
+\=== WORKING TREE === \
+\## development...origin/development \
+&#x20;\
+\=== CHANGED FILES === \
+&#x20;\
+\=== STAGED CHANGES === \
+&#x20;\
+\=== PACKAGE MANAGER FILES === \
+**bun.lock** \
+**package.json** \
+&#x20;\
+\=== PODMAN CONTAINERS === \
+CONTAINER ID  IMAGE                      COMMAND               CREATED     STATUS                     PORTS                   NAMES \
+7ac5d96f725d  docker.io/oven/bun:latest  bun run dev -- --...  2 days ago  Exited (143) 12 hours ago  0.0.0.0:5173->8080/tcp  lumetis-dev \
+&#x20;\
+\=== PODMAN IMAGES === \
+REPOSITORY              TAG          IMAGE ID      CREATED      SIZE \
+docker.io/library/node  22-bookworm  e4ffdbdea887  3 days ago   1.16 GB \
+docker.io/oven/bun      latest       2a6cf185b227  3 weeks ago  237 MB\
+
+## ChatGPT:
+
+Excellent. This is a genuinely clean starting point. We have a useful baseline, and nothing needs recovering from an uncommitted working tree.
+
+### **1. Fresh-start verification**
+
+Clean working tree
+
+Correct branch
+
+| Check                 | Result               |
+| --------------------- | -------------------- |
+| Repository            | `lumetis-main`       |
+| Branch                | `development`        |
+| Remote tracking       | `origin/development` |
+| Working tree          | Clean                |
+| Staged changes        | None                 |
+| Lockfile              | `bun.lock`           |
+| npm lockfile          | Not tracked          |
+| Legacy Bun lockfile   | Not tracked          |
+| Development container | Exists, stopped      |
+| Bun image             | Available locally    |
+
+Two details worth noting:
+
+- The container exited with status 143, which is consistent with termination during shutdown. It does not establish an application failure.
+- The Bun image is tagged `latest`. We should verify its actual version rather than assume it is still Bun 1.4.5.
+
+**We have not started anything or modified anything.**
+
+### **2. One important correction from the historical record**
+
+The last recorded work on December 12 had moved beyond the initial Bun migration.
+
+We were investigating three additional issues:
+
+- Three image assets with incorrect file extensions.
+- The missing `#contact` anchor in the contact section.
+- A development server connection-reset problem.
+
+The CMS configuration already contained `local_backend: true`, with GitHub publishing configured for `development`.
+
+Those investigations were unfinished. We shouldn't lose them or confuse them with the authentication problem.
+
+### **3. Next: inspect the existing environment**
+
+Before starting the container, I'd like to establish its original configuration and inspect the current project files.
+
+Run this read-only inspection:
+
+```
+printf '\n=== PACKAGE CONFIGURATION ===\n'
+cat package.json
+
+printf '\n=== BUN VERSION IN IMAGE ===\n'
+podman image inspect docker.io/oven/bun:latest \
+  --format '{{.Id}} {{.Created}}'
+
+printf '\n=== DEVELOPMENT CONTAINER CONFIG ===\n'
+podman inspect lumetis-dev \
+  --format 'Image: {{.Image}}
+Command: {{.Config.Cmd}}
+Entrypoint: {{.Config.Entrypoint}}
+Working directory: {{.Config.WorkingDir}}
+Mounts: {{json .Mounts}}
+Ports: {{json .NetworkSettings.Ports}}'
+
+printf '\n=== LAST CONTAINER LOGS ===\n'
+podman logs --tail 60 lumetis-dev
+
+printf '\n=== DEVELOPMENT CONFIGURATION FILES ===\n'
+find . -maxdepth 2 -type f \
+  \( -iname '*container*' -o -iname '*podman*' -o -iname 'compose*.yml' -o -iname 'compose*.yaml' -o -name 'Dockerfile' \) \
+  -print
+
+printf '\n=== RECENT DEVELOPMENT HISTORY ===\n'
+git log -5 --oneline --decorate
+```
+
+No container startup, dependency installation, or repository changes.
+
+**Why this order?** I want to know whether the development environment itself is reproducible before we start testing the application again.
+
+Once we have that information, we'll establish the container properly, verify Bun, and resume the unfinished CMS work.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ printf '\n=== PACKAGE CONFIGURATION ==\
+\=\n' \
+cat package.json \
+&#x20;\
+printf '\n=== BUN VERSION IN IMAGE ===\n' \
+podman image inspect docker.io/oven/bun:latest \ \
+&#x20; --format '{{.Id}} {{.Created}}' \
+&#x20;\
+printf '\n=== DEVELOPMENT CONTAINER CONFIG ===\n' \
+podman inspect lumetis-dev \ \
+&#x20; --format 'Image: {{.Image}} \
+Command: {{.Config.Cmd}} \
+Entrypoint: {{.Config.Entrypoint}} \
+Working directory: {{.Config.WorkingDir}} \
+Mounts: {{json .Mounts}} \
+Ports: {{json .NetworkSettings.Ports}}' \
+&#x20;\
+printf '\n=== LAST CONTAINER LOGS ===\n' \
+podman logs --tail 60 lumetis-dev \
+&#x20;\
+printf '\n=== DEVELOPMENT CONFIGURATION FILES ===\n' \
+find . -maxdepth 2 -type f \ \
+&#x20; \\( -iname '\*container\*' -o -iname '\*podman\*' -o -iname 'compose\*.yml' -o -iname 'compose\*.yaml' -o -name 'Dockerfile' \\) \ \
+&#x20; -print \
+&#x20;\
+printf '\n=== RECENT DEVELOPMENT HISTORY ===\n' \
+git log -5 --oneline --decorate \
+&#x20;\
+\=== PACKAGE CONFIGURATION === \
+{ \
+&#x20; "name": "vite_react_shadcn_ts", \
+&#x20; "private": true, \
+&#x20; "version": "0.0.0", \
+&#x20; "type": "module", \
+&#x20; "scripts": { \
+&#x20;   "predev": "bunx tsx scripts/generate-sitemap.ts && bunx tsx scripts/generate-robots.ts && bunx tsx scripts/validate-sitemap.ts", \
+&#x20;   "dev": "vite", \
+&#x20;   "prebuild": "bunx tsx scripts/generate-sitemap.ts && bunx tsx scripts/generate-robots.ts && bunx tsx scripts/validate-sitemap.ts", \
+&#x20;   "build": "vite build", \
+&#x20;   "build:dev": "bunx tsx scripts/generate-sitemap.ts && bunx tsx scripts/generate-robots.ts && bunx tsx scripts/validate-sitemap.ts && vite build \
+\--mode development", \
+&#x20;   "lint": "eslint .", \
+&#x20;   "preview": "vite preview", \
+&#x20;   "test": "vitest run", \
+&#x20;   "test:watch": "vitest", \
+&#x20;   "test:e2e": "playwright test --config=tests/playwright.config.ts tests/e2e/", \
+&#x20;   "test:accessibility": "playwright test --config=tests/playwright.config.ts tests/accessibility/", \
+&#x20;   "test:seo": "playwright test --config=tests/playwright.config.ts tests/seo/", \
+&#x20;   "test:performance": "playwright test --config=tests/playwright.config.ts tests/performance/", \
+&#x20;   "test:lighthouse": "lhci autorun", \
+&#x20;   "verify:seo-urls": "bunx tsx scripts/verify-seo-urls.ts", \
+&#x20;   "test:all": "bun run test && bun run test:e2e && bun run test:accessibility && bun run test:seo && bun run test:performance", \
+&#x20;   "cms:local": "decap-server --host 0.0.0.0", \
+&#x20;   "postbuild": "bunx tsx scripts/generate-route-html.ts" \
+&#x20; }, \
+&#x20; "dependencies": { \
+&#x20;   "@axe-core/playwright": "^4.11.1", \
+&#x20;   "@hookform/resolvers": "^3.10.0", \
+&#x20;   "@portabletext/react": "^6.0.3", \
+&#x20;   "@radix-ui/react-accordion": "^1.2.11", \
+&#x20;   "@radix-ui/react-alert-dialog": "^1.1.14", \
+&#x20;   "@radix-ui/react-aspect-ratio": "^1.1.7", \
+&#x20;   "@radix-ui/react-avatar": "^1.1.10", \
+&#x20;   "@radix-ui/react-checkbox": "^1.3.2", \
+&#x20;   "@radix-ui/react-collapsible": "^1.1.11", \
+&#x20;   "@radix-ui/react-context-menu": "^2.2.15", \
+&#x20;   "@radix-ui/react-dialog": "^1.1.14", \
+&#x20;   "@radix-ui/react-dropdown-menu": "^2.1.15", \
+&#x20;   "@radix-ui/react-hover-card": "^1.1.14", \
+&#x20;   "@radix-ui/react-label": "^2.1.7", \
+&#x20;   "@radix-ui/react-menubar": "^1.1.15", \
+&#x20;   "@radix-ui/react-navigation-menu": "^1.2.13", \
+&#x20;   "@radix-ui/react-popover": "^1.1.14", \
+&#x20;   "@radix-ui/react-progress": "^1.1.7", \
+&#x20;   "@radix-ui/react-radio-group": "^1.3.7", \
+&#x20;   "@radix-ui/react-scroll-area": "^1.2.9", \
+&#x20;   "@radix-ui/react-select": "^2.2.5", \
+&#x20;   "@radix-ui/react-separator": "^1.1.7", \
+&#x20;   "@radix-ui/react-slider": "^1.3.5", \
+&#x20;   "@radix-ui/react-slot": "^1.2.3", \
+&#x20;   "@radix-ui/react-switch": "^1.2.5", \
+&#x20;   "@radix-ui/react-tabs": "^1.1.12", \
+&#x20;   "@radix-ui/react-toast": "^1.2.14", \
+&#x20;   "@radix-ui/react-toggle": "^1.1.9", \
+&#x20;   "@radix-ui/react-toggle-group": "^1.1.10", \
+&#x20;   "@radix-ui/react-tooltip": "^1.2.7", \
+&#x20;   "@sanity/client": "^7.21.0", \
+&#x20;   "@sanity/image-url": "^2.1.1", \
+&#x20;   "@tanstack/react-query": "^5.83.0", \
+&#x20;   "class-variance-authority": "^0.7.1", \
+&#x20;   "clsx": "^2.1.1", \
+&#x20;   "cmdk": "^1.1.1", \
+&#x20;   "date-fns": "^3.6.0", \
+&#x20;   "embla-carousel-react": "^8.6.0", \
+&#x20;   "input-otp": "^1.4.2", \
+&#x20;   "lucide-react": "^0.462.0", \
+&#x20;   "next-themes": "^0.3.0", \
+&#x20;   "react": "^18.3.1", \
+&#x20;   "react-day-picker": "^8.10.1", \
+&#x20;   "react-dom": "^18.3.1", \
+&#x20;   "react-helmet-async": "^3.0.0", \
+&#x20;   "react-hook-form": "^7.61.1", \
+&#x20;   "react-resizable-panels": "^2.1.9", \
+&#x20;   "react-router-dom": "^6.30.1", \
+&#x20;   "recharts": "^2.15.4", \
+&#x20;   "sonner": "^1.7.4", \
+&#x20;   "tailwind-merge": "^2.6.0", \
+&#x20;   "tailwindcss-animate": "^1.0.7", \
+&#x20;   "vaul": "^0.9.9", \
+&#x20;   "zod": "^3.25.76" \
+&#x20; }, \
+&#x20; "devDependencies": { \
+&#x20;   "@eslint/js": "^9.32.0", \
+&#x20;   "@lhci/cli": "^0.17.0", \
+&#x20;   "@playwright/test": "^1.57.0", \
+&#x20;   "@tailwindcss/typography": "^0.5.16", \
+&#x20;   "@testing-library/jest-dom": "^6.6.0", \
+&#x20;   "@testing-library/react": "^16.0.0", \
+&#x20;   "@types/node": "^22.16.5", \
+&#x20;   "@types/react": "^18.3.23", \
+&#x20;   "@types/react-dom": "^18.3.7", \
+&#x20;   "@vitejs/plugin-react-swc": "^3.11.0", \
+&#x20;   "autoprefixer": "^10.4.21", \
+&#x20;   "decap-server": "^3.12.0", \
+&#x20;   "eslint": "^9.32.0", \
+&#x20;   "eslint-plugin-react-hooks": "^5.2.0", \
+&#x20;   "eslint-plugin-react-refresh": "^0.4.20", \
+&#x20;   "globals": "^15.15.0", \
+&#x20;   "jsdom": "^20.0.3", \
+&#x20;   "lovable-tagger": "^1.1.13", \
+&#x20;   "postcss": "^8.5.6", \
+&#x20;   "tailwindcss": "^3.4.17", \
+&#x20;   "tsx": "^4.23.16", \
+&#x20;   "typescript": "^5.8.3", \
+&#x20;   "typescript-eslint": "^8.38.0", \
+&#x20;   "vite": "^5.4.19", \
+10:57:10 PM **[vite]** page reload reports/playwright/index.html (x7) \
+error: script **"dev"** was terminated by signal SIGTERM (Polite quit request) \
+&#x20;\
+\=== DEVELOPMENT CONFIGURATION FILES === \
+&#x20;\
+\=== RECENT DEVELOPMENT HISTORY === \
+1260595 (**HEAD** -> **development**, **origin/development**) Made changes to several files \
+9ef5e3d Made extensive changes to several files \
+ff6824d Updated the sitemap.xml file \
+af21de9 Update sitemap script documentation for hybrid CMS migration \
+6d7ead9 Update sitemap script documentation for hybrid CMS migration\
+
+## ChatGPT:
+
+Good. We have a few more pieces of the baseline, and importantly, **the last container log does not show an application crash**.
+
+### **What this output confirms**
+
+1. **The development container was stopped by SIGTERM.**\
+   `script "dev" was terminated by signal SIGTERM (Polite quit request)`. That is consistent with the machine shutting down. There is no Vite error in the log excerpt.
+2. **The current development commit is:**\
+   `1260595` — `Made changes to several files`
+
+   `development` and `origin/development` point to the same commit.
+
+3. **The package configuration still includes the expected tooling:**
+   - `decap-server` 3.12.0
+   - `tsx` 4.23.16
+   - Vite 5.4.19
+   - Playwright 1.57.0
+   - Vitest and ESLint
+4. The configuration-file search found no matching container or Compose files at the searched depth. That means we should continue treating the existing Podman container configuration as the source of truth until we establish otherwise.
+
+### **Two things we still need to verify**
+
+The terminal output appears to have skipped the Podman inspection results, and the package listing was cut off before its final fields. I don't want to infer the container configuration or Bun version.
+
+Run these individually:
+
+**1. Confirm package manager metadata**
+
+```
+python3 -c "import json; p=json.load(open('package.json')); print('packageManager:', p.get('packageManager')); print('engines:', p.get('engines'))"
+```
+
+**2. Inspect the existing container**
+
+```
+podman inspect lumetis-dev \
+  --format 'Image: {{.Config.Image}}
+Command: {{.Config.Cmd}}
+Entrypoint: {{.Config.Entrypoint}}
+Working directory: {{.Config.WorkingDir}}
+Mounts: {{json .Mounts}}
+Ports: {{json .NetworkSettings.Ports}}'
+```
+
+**3. Verify the Bun version in the existing image**
+
+```
+podman run --rm --entrypoint bun docker.io/oven/bun:latest --version
+```
+
+This last command creates a temporary container, runs only Bun's version command, and removes the container afterward. It does not start the Lumetis development server or modify the repository.
+
+Once we have those results, we can reproduce the development environment deliberately rather than rebuilding it from assumptions. Then we'll return to the unfinished CMS, asset, contact-anchor, and connectivity investigations.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ python3 -c "import json; p=json.load(open('package.json')); print('packageManager:', p.get('packageManager')); print('engines:', p.get('engines'))"
+packageManager: bun@1.4.5
+engines: None
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman inspect lumetis-dev \
+ --format 'Image: {{.Config.Image}}
+Command: {{.Config.Cmd}}
+Entrypoint: {{.Config.Entrypoint}}
+Working directory: {{.Config.WorkingDir}}
+Mounts: {{json .Mounts}}
+Ports: {{json .NetworkSettings.Ports}}'
+Image: docker.io/oven/bun:latest
+Command: [bun run dev -- --host 0.0.0.0]
+Entrypoint: [/usr/local/bin/docker-entrypoint.sh]
+Working directory: /workspace
+Mounts: [{"Type":"bind","Source":"/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main","Destination":"/workspace","Driver":"","Mode":"","Options":["rbind"],"RW":true,"Propagation":"rprivate"}]
+Ports: {"8080/tcp":[{"HostIp":"0.0.0.0","HostPort":"5173"}]}
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman run --rm --entrypoint bun docker.io/oven/bun:latest --version
+1.4.5
+
+## ChatGPT:
+
+Perfect. We now have an exact match between the project configuration and the development image.
+
+Environment verified
+
+### **Confirmed development environment**
+
+| Setting                     | Verified value                 |
+| --------------------------- | ------------------------------ |
+| Repository branch           | `development`                  |
+| Working tree                | Clean (previous check)         |
+| Package manager             | Bun 1.4.5                      |
+| `packageManager`            | `bun@1.4.5`                    |
+| Container image             | `docker.io/oven/bun:latest`    |
+| Actual Bun version          | `1.4.5`                        |
+| Container name              | `lumetis-dev`                  |
+| Container working directory | `/workspace`                   |
+| Repository mount            | Host repository → `/workspace` |
+| Mount permissions           | Read/write                     |
+| Vite binding                | `0.0.0.0`                      |
+| Host port                   | `5173`                         |
+| Container port              | `8080`                         |
+
+The existing container configuration is sufficient. **There is no reason to recreate it, change the image, or install another package manager.**
+
+### **Next: restart the existing development environment**
+
+We can use the original container rather than constructing a new one.
+
+Run:
+
+```
+podman start lumetis-dev
+```
+
+Then:
+
+```
+podman ps --filter name=lumetis-dev
+```
+
+And:
+
+```
+podman logs --tail 40 lumetis-dev
+```
+
+Finally, verify the local server responds:
+
+```
+curl -sS -I http://localhost:5173/
+```
+
+This starts only the existing development server. It does not install dependencies or change tracked files.
+
+Once we confirm it is responding, we'll inspect the outstanding CMS issues against the actual current source—not rely on December 12 observations as though nothing could have changed since then.
+
+## Me:
+
+**VITE** v5.4.19  ready in **249** ms
+
+&#x20; ➜  **Local**:   [http://localhost:**8080**/](http://localhost:8080/) \
+&#x20; ➜  **Network**: [http://192.168.1.148:**8080**/](http://192.168.1.148:8080/) \
+&#x20; ➜  press **h + enter** to show help \
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ curl -sS -I [http://localhost:5173/](http://localhost:5173/) \
+curl: (56) Recv failure: Connection reset by peer
+
+## ChatGPT:
+
+The Vite server itself started successfully. The important distinction is:
+
+- **Inside the container:** Vite is listening on port `8080`.
+- **On the host:** Podman is supposed to forward port `5173` to container port `8080`.
+
+So the `Connection reset by peer` is not evidence of a Vite startup failure. It points us toward the container's port-forwarding path, or the server process stopping after the startup message.
+
+Let's isolate which side is failing before changing anything.
+
+### **Run these diagnostics**
+
+```
+printf '\n=== CONTAINER STATUS ===\n'
+podman ps -a --filter name=lumetis-dev
+
+printf '\n=== PORT MAPPING ===\n'
+podman port lumetis-dev
+
+printf '\n=== HOST LISTENING PORTS ===\n'
+ss -ltnp | grep -E ':(5173|8080)\b' || true
+
+printf '\n=== TEST VITE FROM INSIDE CONTAINER ===\n'
+podman exec lumetis-dev bun -e '
+fetch("http://127.0.0.1:8080/")
+  .then(r => console.log("HTTP", r.status, r.statusText))
+  .catch(e => console.error("FETCH FAILED:", e.message))
+'
+
+printf '\n=== RECENT CONTAINER LOGS ===\n'
+podman logs --tail 80 lumetis-dev
+```
+
+These checks won't modify the repository or restart anything.
+
+**What we're looking for:** if the internal request succeeds but the host request fails, we've isolated the problem to Podman's host-to-container networking. If the internal request fails, we'll investigate Vite's listener or process instead.
+
+No configuration changes yet. Let's identify the failing layer first.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ printf '\n=== CONTAINER STATUS ===\n' \
+podman ps -a --filter name=lumetis-dev \
+&#x20;\
+printf '\n=== PORT MAPPING ===\n' \
+podman port lumetis-dev \
+&#x20;\
+printf '\n=== HOST LISTENING PORTS ===\n' \
+ss -ltnp | grep -E ':(5173|8080)\b' || true \
+&#x20;\
+printf '\n=== TEST VITE FROM INSIDE CONTAINER ===\n' \
+podman exec lumetis-dev bun -e ' \
+fetch("[http://127.0.0.1:8080/](http://127.0.0.1:8080/)") \
+&#x20; .then(r => console.log("HTTP", r.status, r.statusText)) \
+&#x20; .catch(e => console.error("FETCH FAILED:", e.message)) \
+' \
+&#x20;\
+printf '\n=== RECENT CONTAINER LOGS ===\n' \
+podman logs --tail 80 lumetis-dev \
+&#x20;\
+&#x20;\
+&#x20; **VITE** v5.4.19  ready in **249** ms \
+&#x20;\
+&#x20; ➜  **Local**:   [http://localhost:**8080**/](http://localhost:8080/) \
+&#x20; ➜  **Network**: [http://192.168.1.148:**8080**/](http://192.168.1.148:8080/) \
+&#x20; ➜  press **h + enter** to show help \
+Browserslist: browsers data (caniuse-lite) is 18 months old. Please run: \
+&#x20; npx update-browserslist-db@latest \
+&#x20; Why you should do it regularly: [https://github.com/browserslist/update-db#readme](https://github.com/browserslist/update-db#readme)\
+
+## ChatGPT:
+
+The output we received contains the Vite startup log, but it doesn't include the results from the container status, port mapping, host listener, or internal HTTP test.
+
+I don't want to call this a Podman networking problem until we have those results. Let's narrow it down with three separate commands.
+
+**1. Is the container still running?**
+
+```
+podman ps -a --filter name=lumetis-dev
+```
+
+**2. Is Vite responding inside the container?**
+
+```
+podman exec lumetis-dev bun -e 'fetch("http://127.0.0.1:8080/").then(r => console.log("HTTP", r.status)).catch(e => console.error(e))'
+```
+
+**3. Is the host port actually published?**
+
+```
+podman port lumetis-dev
+```
+
+Paste those three outputs.
+
+One detail worth noting: the Browserslist warning is about outdated browser compatibility data. It is not, by itself, an explanation for the connection reset. We can deal with it separately if it needs attention.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman ps -a --filter name=lumetis-dev
+CONTAINER ID IMAGE COMMAND CREATED STATUS PORTS NAMES
+7ac5d96f725d docker.io/oven/bun:latest bun run dev -- --... 2 days ago Up 2 minutes 0.0.0.0:5173->8080/tcp lumetis-dev
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev bun -e 'fetch("http://127.0.0.1:8080/").then(r => console.log("HTTP", r.status)).catch(e => console.error(e))'
+HTTP 200
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman port lumetis-dev
+8080/tcp -> 0.0.0.0:5173
+
+## ChatGPT:
+
+Excellent. We've isolated the problem.
+
+Container and Vite verified
+
+| Check                 | Result                |
+| --------------------- | --------------------- |
+| Container             | Running               |
+| Vite process          | Responding            |
+| Internal HTTP request | `200 OK`              |
+| Port publication      | `0.0.0.0:5173 → 8080` |
+| Host HTTP request     | Previously reset      |
+
+**Conclusion:** The application is healthy inside the container. The failure is somewhere along the host-side connection path. We haven't established whether that's Podman's forwarding mechanism, the host network, or a local filtering rule.
+
+### **Next: test the host-side network path**
+
+Run these commands separately:
+
+**1. Test IPv4 loopback explicitly**
+
+```
+curl -4 -v --max-time 5 http://127.0.0.1:5173/
+```
+
+**2. Test the machine's LAN address**
+
+```
+curl -v --max-time 5 http://192.168.1.148:5173/
+```
+
+**3. Check Podman's network configuration**
+
+```
+podman inspect lumetis-dev \
+  --format 'Network mode: {{.HostConfig.NetworkMode}}
+Networks: {{json .NetworkSettings.Networks}}
+Status: {{.State.Status}}
+PID: {{.State.Pid}}'
+```
+
+This will tell us whether the problem is specific to localhost or affects the published port generally.
+
+One important point: don't change the Vite configuration. Its internal HTTP 200 confirms that the application is already serving correctly. We should fix the actual failing layer, not compensate in the application.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ curl -4 -v --max-time 5 http://127.0.0.1:5173/
+
+- Trying 127.0.0.1:5173...
+- Established connection to 127.0.0.1 (127.0.0.1 port 5173) from 127.0.0.1 port 50090
+- using HTTP/1.x
+  > GET / HTTP/1.1
+  > Host: 127.0.0.1:5173
+  > User-Agent: curl/8.21.0
+  > Accept: _/_
+- Request completely sent off
+  < HTTP/1.1 200 OK
+  < Vary: Origin
+  < Content-Type: text/html
+  < Cache-Control: no-cache
+  < Etag: W/"14ab-eZKN/tcz291fuMPOgCDoYsR8/3k"
+  < Date: Sun, 13 Dec 2026 15:27:53 GMT
+  < Connection: keep-alive
+  < Keep-Alive: timeout=5
+  < Content-Length: 5291
+  <
+  <!doctype html>
+  <html lang="en">
+    <head>
+      <script type="module">import { injectIntoGlobalHook } from "/@react-refresh";
+  injectIntoGlobalHook(window);
+  window.$RefreshReg$ = () => {};
+  window.$RefreshSig$ = () => (type) => type;</script>
+
+      <script type="module" src="/@vite/client"></script>
+
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <meta name="google-site-verification" content="RPfnd_gDxXfakqVl2QoRzI4C1WchpMFnqNbto5tbIsw" />
+      <link rel="preconnect" href="https://fonts.googleapis.com" />
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+      <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" />
+      <!-- TODO: Set the document title to the name of your application -->
+      <title>Lumetis | Strategic Intelligence</title>
+      <meta
+        name="description"
+        content="Lumetis helps organizations understand complex technological opportunities and implement AI systems that align with their long-term strategy."
+      />
+      <meta name="author" content="Lumetis" />
+
+      <meta property="og:type" content="website" />
+      <meta
+        property="og:image"
+        content="https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/96256a6c-4e4c-4cd1-b7db-0d2ecf7975e7?Expires=1773444418&amp;GoogleAccessId=go-api-on-aws%40gpt-engineer-390607.iam.gserviceaccount.com&amp;Signature=H47H7fBJllaVAbgp4MO7x%2BofsbDkudY1sPrm4G%2FXuA1YbIJZdlV7bkCnMvJIH1ZQoS5H46ija4x7YjvOnd%2FVqkmMkfQ2StUaZpreuiMa7Dev%2B%2BHplJMBQybBmTy7jk%2F%2FSymT4ADH8qxmp4LEU3Ghk7ThsJf9MI5DVcsjErXFmlm3DYbFAEqXWqB0M0HQQxbFQy0%2FfxbK9wobRPau9Fcke6PVHtbvDt9By%2BRGvbGp7wGm78vjNKOpCd2i1gddjr0VtdcDB%2F7608amh4%2FoUUlC1JIy2zH8C7N74Ru9M8PG0twZ%2Bmgb8APhEegojc7DYcVIVuoif7mfySYp35%2BtqArn9Q%3D%3D"
+      />
+
+      <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:site" content="@Lovable" />
+      <meta
+        name="twitter:image"
+        content="https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/96256a6c-4e4c-4cd1-b7db-0d2ecf7975e7?Expires=1773444418&amp;GoogleAccessId=go-api-on-aws%40gpt-engineer-390607.iam.gserviceaccount.com&amp;Signature=H47H7fBJllaVAbgp4MO7x%2BofsbDkudY1sPrm4G%2FXuA1YbIJZdlV7bkCnMvJIH1ZQoS5H46ija4x7YjvOnd%2FVqkmMkfQ2StUaZpreuiMa7Dev%2B%2BHplJMBQybBmTy7jk%2F%2FSymT4ADH8qxmp4LEU3Ghk7ThsJf9MI5DVcsjErXFmlm3DYbFAEqXWqB0M0HQQxbFQy0%2FfxbK9wobRPau9Fcke6PVHtbvDt9By%2BRGvbGp7wGm78vjNKOpCd2i1gddjr0VtdcDB%2F7608amh4%2FoUUlC1JIy2zH8C7N74Ru9M8PG0twZ%2Bmgb8APhEegojc7DYcVIVuoif7mfySYp35%2BtqArn9Q%3D%3D"
+      />
+      <meta property="og:title" content="Lumetis |  Strategic Intelligence" />
+      <meta name="twitter:title" content="Lumetis |  Strategic Intelligence" />
+      <meta
+        property="og:description"
+        content="Lumetis helps organizations understand complex technological opportunities and implement AI systems that align with their long-term strategy."
+      />
+      <meta
+        name="twitter:description"
+        content="Lumetis helps organizations understand complex technological opportunities and implement AI systems that align with their long-term strategy."
+      />
+      <script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"Organization","name":"Lumetis","url":"https://lumetis.io","logo":"https://lumetis.io/favicon.ico","description":"Long-term AI partner for small and mid-sized businesses, helping them implement AI systems aligned with their strategy.","contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://lumetis.io/contact"}}
+      </script>
+      <script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"WebSite","name":"Lumetis","url":"https://lumetis.io"}
+      </script>
+
+    </head>
+
+    <body>
+      <div id="root"></div>
+      <script type="module" src="/src/main.tsx"></script>
+      <!-- LeadConnector chat widget: hidden temporarily while GHL account is inactive.
+           Uncomment this block to re-enable the Alex chat widget.
+      <script>
+        (function() {
+          var loaded = false;
+          function loadChat() {
+            if (loaded) return;
+            loaded = true;
+            // Clean up listeners
+            ['scroll','click','touchstart','mousemove','keydown'].forEach(function(e) {
+              window.removeEventListener(e, loadChat, { capture: true });
+            });
+            var s = document.createElement('script');
+            s.id = 'lc-chat-widget';
+            s.src = 'https://widgets.leadconnectorhq.com/loader.js';
+            s.setAttribute('data-resources-url', 'https://widgets.leadconnectorhq.com/chat-widget/loader.js');
+            s.setAttribute('data-widget-id', '69b5a6330eb199a514ce8ef8');
+            s.async = true;
+            document.body.appendChild(s);
+          }
+          // Load on first user interaction or after 8s as fallback
+          ['scroll','click','touchstart','mousemove','keydown'].forEach(function(e) {
+            window.addEventListener(e, loadChat, { capture: true, once: true, passive: true });
+          });
+          setTimeout(loadChat, 8000);
+        })();
+      </script>
+      -->
+    </body>
+  </html>
+
+- Connection #0 to host 127.0.0.1:5173 left intact
+  chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ curl -v --max-time 5 http://192.168.1.148:5173/
+- Trying 192.168.1.148:5173...
+- Established connection to 192.168.1.148 (192.168.1.148 port 5173) from 192.168.1.148 port 48610
+- using HTTP/1.x
+  > GET / HTTP/1.1
+  > Host: 192.168.1.148:5173
+  > User-Agent: curl/8.21.0
+  > Accept: _/_
+- Request completely sent off
+  < HTTP/1.1 200 OK
+  < Vary: Origin
+  < Content-Type: text/html
+  < Cache-Control: no-cache
+  < Etag: W/"14ab-eZKN/tcz291fuMPOgCDoYsR8/3k"
+  < Date: Sun, 13 Dec 2026 15:28:24 GMT
+  < Connection: keep-alive
+  < Keep-Alive: timeout=5
+  < Content-Length: 5291
+  <
+  <!doctype html>
+  <html lang="en">
+    <head>
+      <script type="module">import { injectIntoGlobalHook } from "/@react-refresh";
+  injectIntoGlobalHook(window);
+  window.$RefreshReg$ = () => {};
+  window.$RefreshSig$ = () => (type) => type;</script>
+
+      <script type="module" src="/@vite/client"></script>
+
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <meta name="google-site-verification" content="RPfnd_gDxXfakqVl2QoRzI4C1WchpMFnqNbto5tbIsw" />
+      <link rel="preconnect" href="https://fonts.googleapis.com" />
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+      <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" />
+      <!-- TODO: Set the document title to the name of your application -->
+      <title>Lumetis | Strategic Intelligence</title>
+      <meta
+        name="description"
+        content="Lumetis helps organizations understand complex technological opportunities and implement AI systems that align with their long-term strategy."
+      />
+      <meta name="author" content="Lumetis" />
+
+      <meta property="og:type" content="website" />
+      <meta
+        property="og:image"
+        content="https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/96256a6c-4e4c-4cd1-b7db-0d2ecf7975e7?Expires=1773444418&amp;GoogleAccessId=go-api-on-aws%40gpt-engineer-390607.iam.gserviceaccount.com&amp;Signature=H47H7fBJllaVAbgp4MO7x%2BofsbDkudY1sPrm4G%2FXuA1YbIJZdlV7bkCnMvJIH1ZQoS5H46ija4x7YjvOnd%2FVqkmMkfQ2StUaZpreuiMa7Dev%2B%2BHplJMBQybBmTy7jk%2F%2FSymT4ADH8qxmp4LEU3Ghk7ThsJf9MI5DVcsjErXFmlm3DYbFAEqXWqB0M0HQQxbFQy0%2FfxbK9wobRPau9Fcke6PVHtbvDt9By%2BRGvbGp7wGm78vjNKOpCd2i1gddjr0VtdcDB%2F7608amh4%2FoUUlC1JIy2zH8C7N74Ru9M8PG0twZ%2Bmgb8APhEegojc7DYcVIVuoif7mfySYp35%2BtqArn9Q%3D%3D"
+      />
+
+      <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:site" content="@Lovable" />
+      <meta
+        name="twitter:image"
+        content="https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/96256a6c-4e4c-4cd1-b7db-0d2ecf7975e7?Expires=1773444418&amp;GoogleAccessId=go-api-on-aws%40gpt-engineer-390607.iam.gserviceaccount.com&amp;Signature=H47H7fBJllaVAbgp4MO7x%2BofsbDkudY1sPrm4G%2FXuA1YbIJZdlV7bkCnMvJIH1ZQoS5H46ija4x7YjvOnd%2FVqkmMkfQ2StUaZpreuiMa7Dev%2B%2BHplJMBQybBmTy7jk%2F%2FSymT4ADH8qxmp4LEU3Ghk7ThsJf9MI5DVcsjErXFmlm3DYbFAEqXWqB0M0HQQxbFQy0%2FfxbK9wobRPau9Fcke6PVHtbvDt9By%2BRGvbGp7wGm78vjNKOpCd2i1gddjr0VtdcDB%2F7608amh4%2FoUUlC1JIy2zH8C7N74Ru9M8PG0twZ%2Bmgb8APhEegojc7DYcVIVuoif7mfySYp35%2BtqArn9Q%3D%3D"
+      />
+      <meta property="og:title" content="Lumetis |  Strategic Intelligence" />
+      <meta name="twitter:title" content="Lumetis |  Strategic Intelligence" />
+      <meta
+        property="og:description"
+        content="Lumetis helps organizations understand complex technological opportunities and implement AI systems that align with their long-term strategy."
+      />
+      <meta
+        name="twitter:description"
+        content="Lumetis helps organizations understand complex technological opportunities and implement AI systems that align with their long-term strategy."
+      />
+      <script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"Organization","name":"Lumetis","url":"https://lumetis.io","logo":"https://lumetis.io/favicon.ico","description":"Long-term AI partner for small and mid-sized businesses, helping them implement AI systems aligned with their strategy.","contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://lumetis.io/contact"}}
+      </script>
+      <script type="application/ld+json">
+        {"@context":"https://schema.org","@type":"WebSite","name":"Lumetis","url":"https://lumetis.io"}
+      </script>
+
+    </head>
+
+    <body>
+      <div id="root"></div>
+      <script type="module" src="/src/main.tsx"></script>
+      <!-- LeadConnector chat widget: hidden temporarily while GHL account is inactive.
+           Uncomment this block to re-enable the Alex chat widget.
+      <script>
+        (function() {
+          var loaded = false;
+          function loadChat() {
+            if (loaded) return;
+            loaded = true;
+            // Clean up listeners
+            ['scroll','click','touchstart','mousemove','keydown'].forEach(function(e) {
+              window.removeEventListener(e, loadChat, { capture: true });
+            });
+            var s = document.createElement('script');
+            s.id = 'lc-chat-widget';
+            s.src = 'https://widgets.leadconnectorhq.com/loader.js';
+            s.setAttribute('data-resources-url', 'https://widgets.leadconnectorhq.com/chat-widget/loader.js');
+            s.setAttribute('data-widget-id', '69b5a6330eb199a514ce8ef8');
+            s.async = true;
+            document.body.appendChild(s);
+          }
+          // Load on first user interaction or after 8s as fallback
+          ['scroll','click','touchstart','mousemove','keydown'].forEach(function(e) {
+            window.addEventListener(e, loadChat, { capture: true, once: true, passive: true });
+          });
+          setTimeout(loadChat, 8000);
+        })();
+      </script>
+      -->
+    </body>
+  </html>
+
+- Connection #0 to host 192.168.1.148:5173 left intact
+  chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman inspect lumetis-dev \
+   --format 'Network mode: {{.HostConfig.NetworkMode}}
+  Networks: {{json .NetworkSettings.Networks}}
+  Status: {{.State.Status}}
+  PID: {{.State.Pid}}'
+  Network mode: pasta
+  Networks: null
+  Status: running
+  PID: 9205
+  chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$
+
+## ChatGPT:
+
+That's a clean result. The connection problem is no longer reproducible.
+
+Both host-side tests now return **HTTP 200 OK**:
+
+- `127.0.0.1:5173` — successful.
+- `192.168.1.148:5173` — successful.
+- Container — running.
+- Vite — serving the application.
+- Podman networking — `pasta`.
+- Published port — `5173 → 8080`.
+
+**The development server is operational.** No Podman networking changes or Vite configuration changes are justified.
+
+The earlier connection reset was transient. We don't have evidence identifying its cause, so I wouldn't speculate.
+
+### **Next step**
+
+Open:
+
+`http://localhost:5173/`
+
+Then verify the page renders in the browser, not just that the server returns HTML.
+
+Once that's confirmed, we can return to the actual Decap CMS review without spending more time changing a working container.
+
+## Me:
+
+[http://localhost:5173/](http://localhost:5173/) doesn't render anything, but [http://127.0.0.1:5173](http://127.0.0.1:5173) does, largely because the ipv6 vs ipv4 issue
+
+## ChatGPT:
+
+Ah, that explains the discrepancy. Your browser is likely resolving `localhost` to IPv6 (`::1`), while Podman's published port is working over IPv4.
+
+The important distinction:
+
+- `127.0.0.1` → IPv4 loopback → works.
+- `localhost` → may resolve to `::1` first → fails if the service isn't reachable over IPv6.
+
+**No application or container changes are needed.** Use:
+
+`http://127.0.0.1:5173/`
+
+If we want to confirm the resolution difference, run:
+
+```
+getent ahosts localhost
+```
+
+And compare:
+
+```
+curl -6 -v --max-time 5 http://localhost:5173/
+```
+
+That should establish whether IPv6 resolution is the cause rather than a Vite issue.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ getent ahosts localhost
+::1 STREAM localhost
+::1 DGRAM  
+::1 RAW  
+127.0.0.1 STREAM
+127.0.0.1 DGRAM  
+127.0.0.1 RAW  
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ curl -6 -v --max-time 5 http://localhost:5173/
+
+- Host localhost:5173 was resolved.
+- IPv6: ::1
+- IPv4: 127.0.0.1
+- Trying [::1]:5173...
+- Established connection to localhost (::1 port 5173) from ::1 port 45898
+- using HTTP/1.x
+  > GET / HTTP/1.1
+  > Host: localhost:5173
+  > User-Agent: curl/8.21.0
+  > Accept: _/_
+- Request completely sent off
+- Recv failure: Connection reset by peer
+- closing connection #0
+  curl: (56) Recv failure: Connection reset by peer
+
+## ChatGPT:
+
+Confirmed. That's exactly the issue.
+
+Your output establishes:
+
+1. `localhost` resolves to `::1` first (IPv6).
+2. Podman publishes the container on IPv4 (`0.0.0.0:5173`).
+3. The IPv6 connection establishes but gets reset.
+4. IPv4 (`127.0.0.1:5173`) returns HTTP 200.
+
+This is a **host-side IPv6 versus IPv4 binding mismatch**, not an application problem.
+
+### **Current working address**
+
+`http://127.0.0.1:5173/`
+
+I'd leave the container, Vite configuration, and application code alone. There's no reason to introduce changes to a working development environment just to accommodate this hostname resolution behavior.
+
+We can now get back to the Decap CMS work.
