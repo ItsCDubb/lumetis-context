@@ -27924,3 +27924,647 @@ This is a **host-side IPv6 versus IPv4 binding mismatch**, not an application pr
 I'd leave the container, Vite configuration, and application code alone. There's no reason to introduce changes to a working development environment just to accommodate this hostname resolution behavior.
 
 We can now get back to the Decap CMS work.
+
+## Me:
+
+1. Please read the latest `Context-Lumetis-Main.md` version in the `ItsCDubb/lumetis-context` repo on the `main` branch. We're working on the `development` branch of the `ItsCDubb/lumetis-main` repo.
+2. Is there any way to get the [http://localhost:5173](http://localhost:5173) to resolve the IPV6 site at [http://127.0.0.1:5173](http://127.0.0.1:5173) so that we can actually test the development side of things before we make it live?
+3. After we get this resolved, the `bun` package manager migration squared away, then will we start working on the insights blog at `/insights` & the scheduling plugins?
+4. I really appreciate your help
+
+## ChatGPT:
+
+First, thank you. I appreciate that, and I'm glad we're working through this carefully rather than changing things just to make symptoms disappear. 🙂
+
+### **1. Latest project context reviewed**
+
+I retrieved the latest `Context-Lumetis-Main.md` from `ItsCDubb/lumetis-context`, branch `main`.
+
+- **Blob SHA:** `655406e09d27d91c82ba4f02282fdefae731b9eb`
+- **Size:** 1,703,068 characters
+- **Length:** 27,927 lines
+- **Current State last updated:** December 11, 2026
+
+I also reviewed the historical entries covering the December 12 work and the latest development-environment troubleshooting.
+
+The project boundaries remain unchanged:
+
+- Work exclusively on `development` in `ItsCDubb/lumetis-main`.
+- Leave production `main` untouched.
+- Preserve the existing website design and working infrastructure.
+- Inspect before changing anything.
+
+The context also confirms that Decap authentication remains unresolved. The IPv6 problem is separate from that authentication issue; fixing `localhost` will make local testing more convenient, but it won't automatically fix Netlify's OAuth callback.
+
+### **2. Getting&#x20;**`localhost:5173`**&#x20;working over IPv6**
+
+Yes, there are ways to do this without changing the application.
+
+The likely solution is to make the host accept IPv6 connections on `::1:5173` and forward them to the already-working IPv4 endpoint at `127.0.0.1:5173`.
+
+However, there's one thing I want to establish first: **which process currently owns the IPv6 listener on port 5173?**
+
+Please run:
+
+```
+sudo ss -ltnp '( sport = :5173 )'
+```
+
+And:
+
+```
+podman port lumetis-dev
+```
+
+Don't change `/etc/hosts`, Vite, Podman, or the container yet. We already know IPv4 works. I want to identify the existing listener before choosing the least disruptive fix.
+
+### **3. Bun migration and what comes next**
+
+The Bun migration is substantially complete, but I wouldn't call the entire migration verified until we finish the outstanding validation.
+
+Here's what we have:
+
+| Item                                  | Recorded status        |
+| ------------------------------------- | ---------------------- |
+| Bun version                           | 1.4.5                  |
+| `packageManager`                      | `bun@1.4.5`            |
+| `bun.lock`                            | Authoritative lockfile |
+| `package-lock.json`                   | Removed                |
+| `bun.lockb`                           | Removed                |
+| `tsx`, `decap-server`, Lighthouse CLI | Explicit dependencies  |
+| Frozen installation                   | Passed historically    |
+| Playwright configuration              | Updated for Bun        |
+
+The remaining work is primarily fresh validation. Historical test results still include E2E failures, accessibility failures, and ESLint errors. We need to establish which are still present rather than assume the migration caused them.
+
+### **Then, yes: Insights and scheduling**
+
+That's where I want us to go next.
+
+I'd follow this order:
+
+1. **Finish local development access**
+
+   Make `localhost:5173` work reliably over IPv6 without disturbing the working IPv4 setup.
+
+2. **Finish Bun verification**
+
+   Confirm the lockfile, frozen install, scripts, and test tooling are consistent.
+
+3. **Build out Lumetis Insights at&#x20;**`/insights`
+
+   Preserve the existing site design, restore the public route, and make articles manageable through Decap CMS.
+
+4. **Implement scheduled publishing**
+
+   Support your Sunday writing workflow and automatic publication on the 1st and 15th, without introducing an unnecessary recurring subscription.
+
+5. **Investigate social publishing integrations**
+
+   Handle network-specific publishing separately from article scheduling. We should select tools based on actual compatibility, cost, and reliability.
+
+6. **Test the complete workflow**
+
+   Draft, schedule, publish, verify the public article, and test social distribution before considering production changes.
+
+One architectural distinction matters: Decap is the editorial interface, not the scheduling engine. We should keep those responsibilities separate and avoid bolting on another CMS just to get scheduled publishing.
+
+And I haven't lost sight of the original goal: **Lumetis Insights needs to be publicly accessible while we're building credibility**, not held back until every piece of the CMS migration is finished.
+
+Let's get the IPv6 listener identified first. Then we'll finish the Bun verification and move into the publishing work, keeping everything on `development`.
+
+## Me:
+
+1. chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ sudo ss -ltnp '( sport = :5173 )'\
+   [sudo] password for chris: \
+   State Recv-Q Send-Q Local Address:Port Peer Address:Port Process \
+   LISTEN 0 128 \*:5173 \*:\* users:(("pasta.avx2",pid=9198,fd=153)) \
+   chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman port lumetis-dev\
+   8080/tcp -> 0.0.0.0:5173\
+2. I was thinking about the scheduling like adding a plugin to Decap, much like we can with WordPress, for all of the things it gets wrong, it does plugins well
+
+## ChatGPT:
+
+That output gives us an important clue about IPv6.
+
+`pasta` owns the host listener on port 5173, and Podman reports the published mapping as `0.0.0.0:5173 → 8080`. The listener exists, but that alone doesn't prove it is forwarding IPv6 traffic correctly. Your earlier `curl -6` test confirms that it isn't.
+
+I would not change `/etc/hosts` or Vite. The likely fix is to make the container's published port explicitly support IPv6 as well as IPv4. Before recreating or changing the container, I want to inspect its exact port-binding configuration and creation options so we preserve the existing setup.
+
+### **2. The IPv6 fix: inspect before changing**
+
+The `ss` output is interesting:
+
+```
+LISTEN  *:5173  users:(("pasta.avx2",pid=9198,...))
+```
+
+So `pasta` is listening on the wildcard address, but the IPv6 request is still being reset. We need to inspect the actual published bindings rather than assume that a wildcard listener means both protocols are forwarded.
+
+Please run:
+
+```
+podman inspect lumetis-dev \
+  --format 'PortBindings={{json .HostConfig.PortBindings}}
+NetworkMode={{.HostConfig.NetworkMode}}
+Ports={{json .NetworkSettings.Ports}}'
+```
+
+That will show exactly how Podman configured the port publication.
+
+I suspect we'll need an explicit IPv6 port binding alongside the existing IPv4 binding. If so, we'll preserve the current container configuration and make the smallest necessary change. No reason to touch Vite or the application.
+
+### **3. Your Decap plugin idea makes sense**
+
+I actually like that direction. And there's an important distinction here: **Decap is extensible, but it doesn't have quite the same plugin ecosystem or installation model as WordPress.**
+
+Decap officially supports:
+
+- Custom widgets for additional CMS fields and controls.
+- Custom editor components.
+- Custom previews.
+- Remark plugins for Markdown editing.
+
+Those are genuine extension points, not just configuration tricks.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://decapcms.org&sz=32)
+
+Open-Source Content Management System+2
+
+### **What I would build**
+
+Rather than having scheduling operate as a completely separate interface, I'd make it feel native inside Decap.
+
+**Proposed Decap publishing experience**
+
+**Insights article**
+
+EDITORIAL FIELDS
+
+- Title
+- Summary
+- Featured image
+- Article content
+- Categories and tags
+
+  PUBLISHING CONTROLS
+
+- Publication date
+- Publication time
+- Publication status
+- Social distribution preferences
+
+  Scheduled
+
+**Publishing automation**
+
+Checks scheduled content and publishes when due
+
+**Website**
+
+Publish to `/insights`
+
+**Social channels**
+
+Distribute according to preferences
+
+The custom Decap widget would provide the scheduling controls. A separate automation would actually execute the publication at the scheduled time.
+
+Decap's built-in Editorial Workflow handles drafts, reviews, and approval through Git branches and pull requests, but it doesn't natively provide timed publication.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://decapcms.org&sz=32)
+
+Open-Source Content Management System+1
+
+We can build on that rather than replace it.
+
+### **Why this approach fits the requirements**
+
+- Content remains in our GitHub repository.
+- We retain ownership of the Markdown and media.
+- Scheduling controls live inside Decap.
+- Publication happens automatically.
+- Social distribution can be handled independently.
+- We avoid introducing a second CMS or an unnecessary recurring subscription.
+
+I'd investigate whether an existing Decap extension can cover some of this before building custom functionality. I don't want us reinventing something that already works.
+
+And we'll retain your intended publishing cadence: write when convenient, typically Sunday, and schedule for the 1st or 15th.
+
+**My recommendation:** Build the editorial experience into Decap, with a lightweight Git-based scheduling service behind it. That gives us the WordPress-like convenience without taking on WordPress's plugin ecosystem or operating overhead.
+
+Once we establish the IPv6 port configuration, we'll finish the fresh Bun validation. Then `/insights` and the publishing extensions become our next development workstream.
+
+## Me:
+
+1. I can deal with the scheduling thing later, the biggest priority is getting this fixed & working
+2. chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman inspect lumetis-dev \\\
+   &#x20; \--format 'PortBindings={{json .HostConfig.PortBindings}}\
+   NetworkMode={{.HostConfig.NetworkMode}}\
+   Ports={{json .NetworkSettings.Ports}}'\
+   PortBindings={"8080/tcp":[{"HostIp":"0.0.0.0","HostPort":"5173"}]}\
+   NetworkMode=pasta\
+   Ports={"8080/tcp":[{"HostIp":"0.0.0.0","HostPort":"5173"}]}
+
+## ChatGPT:
+
+Agreed. Scheduling can wait. The immediate priority is getting the local development site working consistently at both `http://localhost:5173` and `http://127.0.0.1:5173`.
+
+Your inspection output confirms the issue: **Podman has published port 5173 only on IPv4 (**`0.0.0.0`**). There is no IPv6 (**`::`**) host binding.** Your browser resolves `localhost` to `::1` first, so that connection reaches the host's IPv6 loopback but isn't forwarded to the container. The IPv4 address works because that binding exists.
+
+We have a specific cause now. We should fix the port publication, not change Vite, DNS, or `/etc/hosts`.
+
+Before changing anything, let's capture the container settings we need to preserve. Port mappings cannot normally be added to an existing container, so the likely fix is to recreate `lumetis-dev` with both IPv4 and IPv6 bindings. I don't want to risk losing its working configuration.
+
+Please run:
+
+```
+podman inspect lumetis-dev --format '
+Image={{.Config.Image}}
+Command={{json .Config.Cmd}}
+Entrypoint={{json .Config.Entrypoint}}
+WorkingDir={{.Config.WorkingDir}}
+Mounts={{json .Mounts}}
+RestartPolicy={{json .HostConfig.RestartPolicy}}
+NetworkMode={{.HostConfig.NetworkMode}}
+User={{.Config.User}}
+'
+
+podman version
+```
+
+This is read-only. It won't stop or modify the container.
+
+Once I have that, I'll give you the exact recreation command, preserving the existing image, Bun command, working directory, repository mount, and other relevant settings while adding IPv6. We'll verify both URLs afterward. **No application or repository changes are needed for this fix.**
+
+## Me:
+
+I also think that when we get the [https://127.0.0.1:5173](https://127.0.0.1:5173) site displaying on the [http://localhost:5173](http://localhost:5173) that'll fix several of the login issues. Also, what is the [https://chris.lumetis.io/admin](https://chris.lumetis.io/admin) doing differently that what we're doing here because that works just fine
+
+## ChatGPT:
+
+I think there are two related issues worth separating, because fixing one may help the other, but it won't automatically fix both.
+
+**First, the local address issue:** getting IPv6 `localhost` to reach the same Vite server as `127.0.0.1` should make the local site accessible consistently. That removes a host-resolution/port-forwarding difference. It could help with login flows if the browser or authentication code is using `localhost` while you've been testing through `127.0.0.1`.
+
+One important distinction: `http://localhost:5173` and `https://127.0.0.1:5173` are not interchangeable. The protocol, hostname, and port all matter to browser security and OAuth redirect matching. We need to establish which exact origin Decap is using before concluding that the IPv6 fix will resolve authentication.
+
+**Second, I compared the actual development-branch files with the repository's&#x20;**`main`**&#x20;branch. I found another important difference.**
+
+### **What the local development site is doing**
+
+On `development`:
+
+| Component               | Current configuration                         |
+| ----------------------- | --------------------------------------------- |
+| CMS                     | Decap CMS 3.17.3                              |
+| CMS configuration       | `public/admin/config.yml`                     |
+| Backend mode            | `local_backend: true`                         |
+| GitHub backend          | `ItsCDubb/lumetis-main`, branch `development` |
+| Authentication endpoint | `https://api.netlify.com/auth`                |
+| CMS script              | Loads Decap from jsDelivr                     |
+| Vite                    | Listens on port 8080 inside the container     |
+
+The significant detail is this:
+
+Your `package.json` contains a `cms:local` script that starts `decap-server`, but the existing container command only starts Vite:
+
+```
+bun run dev -- --host 0.0.0.0
+```
+
+So **the local CMS backend is configured to be enabled, but the container isn't starting the local backend server.** That's something we need to address.
+
+### **What I found on**`main`
+
+I checked the repository tree on `main`. It doesn't contain either:
+
+- `public/admin/config.yml`
+- `public/admin/index.html`
+
+Both exist on `development`.
+
+That means the working production CMS at `chris.lumetis.io/admin` is not simply the same CMS files being served from the current `main` branch. It may be coming from an older deployment, a different deployment source, or another configuration.
+
+I don't want to guess which one.
+
+### **What I think we should do**
+
+I'd work through this in order:
+
+1. **Fix IPv6 port forwarding** so `localhost` and `127.0.0.1` reach the same local site.
+2. **Get the local Decap backend running** and verify that it actually connects.
+3. Compare the production deployment's authentication configuration with the development configuration.
+4. Resolve the Netlify authentication callback issue.
+5. Verify that editing and publishing work against the development branch.
+
+One clarification: Vite is currently configured for HTTP, not HTTPS. The production site's HTTPS is provided by its hosting infrastructure. We should use `http://localhost:5173` locally unless we deliberately configure local TLS.
+
+**The key point:** I don't think we should keep changing authentication settings until we've corrected the local backend mismatch and established exactly how production is deployed. We now have concrete differences to investigate rather than another round of speculative configuration changes.
+
+## Me:
+
+You had me run a command; I'm sorry I asked that question first
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman inspect lumetis-dev --format '
+Image={{.Config.Image}}
+Command={{json .Config.Cmd}}
+Entrypoint={{json .Config.Entrypoint}}
+WorkingDir={{.Config.WorkingDir}}
+Mounts={{json .Mounts}}
+RestartPolicy={{json .HostConfig.RestartPolicy}}
+NetworkMode={{.HostConfig.NetworkMode}}
+User={{.Config.User}}
+'
+
+podman version
+
+Image=docker.io/oven/bun:latest
+Command=["bun","run","dev","--","--host","0.0.0.0"]
+Entrypoint=["/usr/local/bin/docker-entrypoint.sh"]
+WorkingDir=/workspace
+Mounts=[{"Type":"bind","Source":"/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main","Destination":"/workspace","Driver":"","Mode":"","Options":["rbind"],"RW":true,"Propagation":"rprivate"}]
+RestartPolicy={"Name":"no","MaximumRetryCount":0}
+NetworkMode=pasta
+User=
+Client: Podman Engine
+Version: 6.2.1
+API Version: 6.2.1
+Go Version: go1.27.4-X:nodwarf5
+Git Commit: 3471162efb28760529d852706c493c29245def6d
+Built: Mon Nov 23 18:00:00 2026
+Build Origin: Fedora Project
+OS/Arch: linux/amd64
+
+## ChatGPT:
+
+No need to apologize. The question was relevant, and it exposed a configuration difference worth investigating. We can pick up exactly where we left off.
+
+Thanks — we now have the container's actual configuration. The important details are:
+
+- Image: `docker.io/oven/bun:latest` (Bun 1.4.5).
+- Command: `bun run dev -- --host 0.0.0.0`.
+- Working directory: `/workspace`.
+- Mount: your development repository, read/write.
+- Network: `pasta`.
+- No restart policy.
+
+That gives us enough to preserve the existing development environment. We should not change the image, mount, or application command just to fix IPv6.
+
+I've confirmed the fix in the Podman 6.2.1 documentation:
+
+- `0.0.0.0` binds IPv4 only.
+- `[::]` binds IPv6 only.
+- Podman supports publishing ports with `pasta`.&#x20;
+
+  [image](https://www.google.com/s2/favicons?domain=https://docs.podman.io&sz=32)
+
+  Podman documentation
+
+We'll preserve your existing IPv4 access and add an explicit IPv6 binding. That means we don't need to change Vite or the application.
+
+One last detail before I give you the recreation command: let's capture the exact image ID so we don't accidentally replace your existing Bun image with a newer `latest` image.
+
+```
+podman inspect lumetis-dev --format 'ImageID={{.Image}}'
+```
+
+Then I'll give you the commands to:
+
+1. Stop and rename the existing container as a backup.
+2. Recreate `lumetis-dev` with both IPv4 and IPv6 port bindings.
+3. Preserve the repository mount and startup command.
+4. Test both addresses.
+
+We won't delete the backup container until we've confirmed everything works.
+
+## Me:
+
+Also, if the Decap Server isn't running, couldn't that be a **_HUGE_** part of the problem we're facing when we try to connect but can't?
+
+## ChatGPT:
+
+**Yes. Absolutely. And I think we should investigate that before recreating the container.**
+
+I spotted something in the configuration that we shouldn't overlook.
+
+Your `public/admin/config.yml` contains:
+
+```
+local_backend: true
+
+backend:
+  name: github
+  repo: ItsCDubb/lumetis-main
+  branch: development
+  base_url: https://api.netlify.com
+  auth_endpoint: auth
+  site_domain: cms.netlify.com
+```
+
+Your `package.json` also defines:
+
+```
+"cms:local": "decap-server --host 0.0.0.0"
+```
+
+But the container starts only:
+
+```
+bun run dev -- --host 0.0.0.0
+```
+
+There is no `decap-server` process in that startup command.
+
+### **Why this matters**
+
+`local_backend: true` tells Decap to use the local backend proxy for Git operations instead of communicating directly with GitHub through its normal backend.
+
+That local proxy is provided by `decap-server`.
+
+If it isn't running, Decap may be unable to complete the operations it's configured to send through that proxy. That could explain some of the connection problems we've been seeing.
+
+It does **not**, by itself, explain the Netlify OAuth callback error. Authentication and the local Git backend are separate parts of the process.
+
+### **Let's verify before changing anything**
+
+Run these commands:
+
+```
+printf '\n=== RUNNING PROCESSES ===\n'
+podman exec lumetis-dev sh -c 'ps -ef'
+
+printf '\n=== LOCAL BACKEND PORT ===\n'
+podman exec lumetis-dev sh -c 'ss -ltnp 2>/dev/null || true'
+
+printf '\n=== CMS LOCAL SCRIPT ===\n'
+podman exec lumetis-dev sh -c 'bun run | grep -A2 cms:local'
+```
+
+I want to establish whether `decap-server` is absent, whether anything is listening on its expected port, and whether the script is available inside the running container.
+
+**My recommendation:** fix the local CMS backend first, then IPv6, then revisit OAuth. That gives us a properly functioning local environment before we troubleshoot authentication. No point debugging the connection layer while a required service may not even be running.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ printf '\n=== RUNNING PROCESSES ===\n'
+podman exec lumetis-dev sh -c 'ps -ef'
+
+printf '\n=== LOCAL BACKEND PORT ===\n'
+podman exec lumetis-dev sh -c 'ss -ltnp 2>/dev/null || true'
+
+printf '\n=== CMS LOCAL SCRIPT ===\n'
+podman exec lumetis-dev sh -c 'bun run | grep -A2 cms:local'
+
+=== RUNNING PROCESSES ===
+UID PID PPID C STIME TTY TIME CMD
+root 1 0 0 15:23 pts/0 00:00:00 bun run dev -- --host 0.0.0.0
+root 148 1 0 15:23 pts/0 00:00:13 node /workspace/node_modules/.bin/vite --host 0.0.0.0
+root 165 148 0 15:23 pts/0 00:00:08 /workspace/node_modules/vite/node_modules/esbuild/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.21.5 --ping
+root 1953 0 0 17:23 ? 00:00:00 sh -c ps -ef
+root 1954 1953 0 17:23 ? 00:00:00 ps -ef
+
+=== LOCAL BACKEND PORT ===
+
+=== CMS LOCAL SCRIPT ===
+$ bun run cms:local
+decap-server --host 0.0.0.0
+
+## ChatGPT:
+
+That confirms it. Decap Server is not running. We have direct evidence now:
+Check Result
+Vite Running
+Decap Server Not running
+Listening ports inside container No output from ss
+cms:local script Available
+
+The container is running Vite and nothing else. The local_backend: true setting tells Decap to expect a local backend, but that backend isn't there.
+
+This is a real configuration mismatch, not speculation.
+Let's test it without changing the container
+We can start Decap Server manually in a second terminal session. That lets us verify the backend before changing the container startup configuration.
+
+Run:
+podman exec -it lumetis-dev bun run cms:local
+
+Leave that terminal running.
+
+Then, in your normal terminal, run:
+podman exec lumetis-dev sh -c 'ps -ef'
+
+We should now see both vite and decap-server processes.
+
+One important distinction: this tests the local Git backend. It doesn't establish that Netlify OAuth is working, because the GitHub backend authentication flow is separate.
+
+But this is the right next step. We should get the services Decap expects running before continuing with the login investigation.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev sh -c 'ps -ef'
+UID PID PPID C STIME TTY TIME CMD
+root 1 0 0 15:23 pts/0 00:00:00 bun run dev -- --host 0.0.0.0
+root 148 1 0 15:23 pts/0 00:00:13 node /workspace/node_modules/.bin/vite --host 0.0.0.0
+root 165 148 0 15:23 pts/0 00:00:08 /workspace/node_modules/vite/node_modules/esbuild/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.21.5 --ping
+root 1973 0 0 17:23 pts/1 00:00:00 bun run cms:local
+root 1974 1973 3 17:23 pts/1 00:00:00 node /workspace/node_modules/.bin/decap-server --host 0.0.0.0
+root 1988 0 0 17:24 ? 00:00:00 sh -c ps -ef
+root 1989 1988 0 17:24 ? 00:00:00 ps -ef
+
+## ChatGPT:
+
+Good. This confirms **Decap Server is now running inside**`lumetis-dev`:
+
+- `bun run cms:local` — PID 1973
+- `decap-server --host 0.0.0.0` — PID 1974
+- Vite remains running independently — PID 148
+
+That establishes both processes are active. It does **not yet prove Decap CMS can communicate with the local backend**.
+
+### **Next: verify the backend listener**
+
+Run this in the container:
+
+```
+podman exec lumetis-dev sh -c 'ss -ltnp'
+```
+
+This time, don't suppress errors. If `ss` isn't installed, we'll use another method.
+
+We need the actual listening port for `decap-server`, then we'll check whether the CMS in your browser is reaching it.
+
+**One important distinction:** this verifies the local backend path. It does not resolve the separate Netlify OAuth callback error. We'll keep those two issues isolated rather than changing configuration without evidence.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev sh -c 'ss -ltnp'
+sh: 1: ss: not found
+
+## ChatGPT:
+
+No problem. The container image simply doesn't include `ss`. We don't need to install anything.
+
+Let's inspect the process's actual listening socket using `/proc` and the container's available utilities.
+
+Run:
+
+```
+podman exec lumetis-dev sh -c '
+printf "=== NETWORK UTILITIES ===\n"
+command -v netstat || true
+command -v lsof || true
+command -v curl || true
+
+printf "\n=== LISTENING TCP SOCKETS ===\n"
+cat /proc/net/tcp
+cat /proc/net/tcp6
+'
+```
+
+That will let us identify the listening port without modifying the container. I'll decode the socket entries once you provide the output.
+
+## Me:
+
+chris@lumetis-development:/run/media/chris/Storage/git/Taiborne Group, LLC/Lumetis, LLC/Lumetis/lumetis-main$ podman exec lumetis-dev sh -c '
+printf "=== NETWORK UTILITIES ===\n"
+command -v netstat || true
+command -v lsof || true
+command -v curl || true
+
+printf "\n=== LISTENING TCP SOCKETS ===\n"
+cat /proc/net/tcp
+cat /proc/net/tcp6
+'
+=== NETWORK UTILITIES ===
+
+=== LISTENING TCP SOCKETS ===
+sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode  
+ 0: 0100007F:1F91 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 215038 1 00000000ea045bdf 100 0 0 10 0  
+ 1: 00000000:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 109728 1 000000002fc57a04 100 0 0 10 0  
+ 2: 9401A8C0:DD56 9401A8C0:1F90 01 00000000:00000000 00:00000000 00000000 0 0 116814 1 0000000093858081 20 4 28 10 -1  
+ 3: 9401A8C0:1F90 9401A8C0:DD56 01 00000000:00000000 00:00000000 00000000 0 0 132758 1 000000000db5656d 20 4 30 10 -1  
+ sl local_address remote_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode
+0: 00000000000000000000000001000000:1F91 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 215039 1 000000006c346a39 100 0 0 10 0
+
+## ChatGPT:
+
+We found the important detail: **Decap Server is listening on port 8081, but only on the container's loopback interface.**
+
+Decoded from your output:
+
+| Listener      | Address          | Meaning                               |
+| ------------- | ---------------- | ------------------------------------- |
+| `1F91`        | `127.0.0.1:8081` | Decap Server                          |
+| `1F90`        | `0.0.0.0:8080`   | Vite                                  |
+| `1F91` (TCP6) | `::1:8081`       | Decap Server's IPv6 loopback listener |
+
+So the server process is running, but it isn't currently exposed through the container's network interface. Also, port 8081 isn't among the container's published host ports.
+
+Before changing anything, let's confirm which options this installed version actually supports:
+
+```
+podman exec lumetis-dev /workspace/node_modules/.bin/decap-server --help
+```
+
+The `--host 0.0.0.0` argument in your startup command hasn't produced the expected listener, so I don't want to assume that flag controls the server's bind address.
+
+Once we know the supported options, we can expose port 8081 properly and test the CMS connection without disturbing the existing Vite server.
